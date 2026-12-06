@@ -14,6 +14,7 @@ from app.domain.notification.models import (
     Notification,
     NotificationStatus,
 )
+from app.domain.email.preferences import kind_for
 from app.domain.notification.repository import NotificationRepository
 from app.infrastructure.persistence.models import NotificationModel
 
@@ -38,6 +39,7 @@ class SQLAlchemyNotificationRepository(NotificationRepository):
             sent_at=notification.sent_at,
             created_by=notification.created_by,
             client_metadata=notification.client_metadata,
+            category=kind_for(notification.tags, notification.client_metadata).value,
             created_at=notification.created_at,
             updated_at=notification.updated_at or datetime.now(UTC),
         )

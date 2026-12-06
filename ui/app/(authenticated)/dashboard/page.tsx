@@ -2,21 +2,32 @@
 
 "use client";
 
-import { PlusCircle, Users, Activity, HardDrive, Server, Building2, Play, Database } from "lucide-react";
+import { PlusCircle, Users, Activity, HardDrive, Server, Building2, Play, Database, DollarSign, Clock, AlertTriangle, PauseCircle } from "lucide-react";
 import { STORAGE_KEYS, POLLING } from '@/shared/lib/constants';
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useState, Suspense } from 'react';
-import { getDashboardStats, DashboardStats, getSystemHealth, SystemHealthResponse } from "@/shared/api";
+import { getDashboardStats, DashboardStats, getSystemHealth, SystemHealthResponse, getBillingSummary, type BillingSummary } from "@/shared/api";
+import { formatPrice } from '@/features/billing';
 import { useUser } from "@/entities/user";
 import { PROBE_LABELS, ProbeStatusIcon } from "../infrastructure/components/ProbeStatus";
 import { plural } from '@/shared/lib/format-utils';
+
+const SUBSCRIPTIONS = '/settings/billing?section=subscriptions';
+
+// Net revenue in each currency taken, largest first; nothing taken reads as zero dollars.
+const revenueText = (byCurrency: Record<string, number>): string => {
+  const entries = Object.entries(byCurrency).sort(([, a], [, b]) => b - a);
+  if (entries.length === 0) return formatPrice(0, 'usd');
+  return entries.map(([currency, cents]) => formatPrice(cents, currency)).join(' + ');
+};
 
 function DashboardContent() {
   const router = useRouter();
   const { user } = useUser();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [health, setHealth] = useState<SystemHealthResponse | null>(null);
+  const [billing, setBilling] = useState<BillingSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -59,7 +70,7 @@ function DashboardContent() {
     }
   }, [router, refreshTick]);
 
-  // Fetch system health for super_admins
+  // Fetch system health and billing for super_admins
   useEffect(() => {
     if (user?.role === 'super_admin') {
       getSystemHealth()
@@ -68,6 +79,11 @@ function DashboardContent() {
         })
         .catch(() => {
           // Don't set error - this is supplementary data
+        });
+      getBillingSummary()
+        .then(setBilling)
+        .catch(() => {
+          // Supplementary data; the section stays hidden
         });
     }
   }, [user, refreshTick]);
@@ -206,6 +222,61 @@ function DashboardContent() {
               </div>
             </div>
           </div>
+        )}
+
+        {/* Billing Cards - Super Admin Only */}
+        {user?.role === 'super_admin' && billing && (
+          <>
+            <h2 className="section-title mt-8 mb-4">Billing</h2>
+            {!billing.enabled && (
+              <p className="text-sm text-muted -mt-2 mb-4">
+                Billing is off.{' '}
+                <Link href="/settings/billing?section=settings" className="link">Turn it on in Settings</Link>
+              </p>
+            )}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              <Link href={`${SUBSCRIPTIONS}&status=trialing`} className="infra-card infra-card-blue transition-all">
+                <div className="flex items-center">
+                  <Clock className="w-8 h-8 text-info flex-shrink-0" />
+                  <div className="ml-3">
+                    <p className="infra-card-title">Trialing</p>
+                    <p className="infra-card-value">{billing.trialing}</p>
+                    <p className="text-xs text-muted">On a free trial now</p>
+                  </div>
+                </div>
+              </Link>
+              <Link href={`${SUBSCRIPTIONS}&status=active`} className="infra-card infra-card-green transition-all">
+                <div className="flex items-center">
+                  <DollarSign className="w-8 h-8 text-success flex-shrink-0" />
+                  <div className="ml-3 min-w-0">
+                    <p className="infra-card-title">Revenue, last 30 days</p>
+                    <p className="infra-card-value">{revenueText(billing.revenue_30d)}</p>
+                    <p className="text-xs text-muted">{`${billing.active} active ${plural(billing.active, 'subscription')}`}</p>
+                  </div>
+                </div>
+              </Link>
+              <Link href={`${SUBSCRIPTIONS}&status=inactive`} className="infra-card infra-card-purple transition-all">
+                <div className="flex items-center">
+                  <PauseCircle className="w-8 h-8 text-purple flex-shrink-0" />
+                  <div className="ml-3">
+                    <p className="infra-card-title">Inactive</p>
+                    <p className="infra-card-value">{billing.inactive}</p>
+                    <p className="text-xs text-muted">Unpaid, incomplete or canceled</p>
+                  </div>
+                </div>
+              </Link>
+              <Link href={`${SUBSCRIPTIONS}&status=past_due`} className="infra-card infra-card-red transition-all">
+                <div className="flex items-center">
+                  <AlertTriangle className="w-8 h-8 text-danger flex-shrink-0" />
+                  <div className="ml-3">
+                    <p className="infra-card-title">Past due</p>
+                    <p className="infra-card-value">{billing.past_due}</p>
+                    <p className="text-xs text-muted">A payment failed; Stripe is retrying</p>
+                  </div>
+                </div>
+              </Link>
+            </div>
+          </>
         )}
 
         {/* Infrastructure Cards - Super Admin Only */}

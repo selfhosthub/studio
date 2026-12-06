@@ -3,6 +3,8 @@
 /** Unauthenticated endpoints for public-facing pages - no auth headers, no token refresh. */
 
 import { publicApiRequest } from './core';
+import { getApiUrl, API_VERSION } from '@/shared/lib/config';
+import { formatErrorDetail } from '@/shared/lib/apiErrorDetail';
 
 export interface PublicSiteContent {
   id?: string;
@@ -28,6 +30,8 @@ export interface PublicBranding {
 
 export interface PublicRegistrationSettings {
   allow_registration: boolean;
+  email_enabled?: boolean;
+  turnstile_site_key?: string | null;
 }
 
 export interface PublicPageVisibility {
@@ -87,6 +91,42 @@ export async function getPublicSiteContent(page: string): Promise<PublicSiteCont
   return publicApiRequest<PublicSiteContent>(`/public/site-content/${page}`);
 }
 
+export interface PublicPageSummary {
+  slug: string;
+  title: string;
+  show_in_nav: boolean;
+}
+
+export interface PageHeroContent {
+  visible: boolean;
+  headline: string | null;
+  subtext: string | null;
+  cta_text: string | null;
+  cta_link: string | null;
+}
+
+export interface PublicPage {
+  slug: string;
+  title: string;
+  description: string | null;
+  hero: PageHeroContent;
+  body: string;
+  width?: PageWidth;
+}
+
+export type PageWidth = 'narrow' | 'standard' | 'wide';
+
+export interface PublicPageSettings {
+  pages: PublicPageSummary[];
+  button_color: string | null;
+  button_text_color: string | null;
+  home_slug: string | null;
+}
+
+export async function getPublicPageSettings(): Promise<PublicPageSettings> {
+  return publicApiRequest<PublicPageSettings>('/public/page-settings');
+}
+
 export async function getPublicBranding(): Promise<PublicBranding> {
   return publicApiRequest<PublicBranding>('/public/branding');
 }
@@ -113,11 +153,18 @@ export async function submitPublicContact(data: {
   company?: string;
   subject: string;
   message: string;
+  turnstile_token?: string;
 }): Promise<void> {
-  return publicApiRequest<void>('/public/contact', {
+  const response = await fetch(`${getApiUrl()}${API_VERSION}/public/contact`, {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   });
+  if (response.ok) return;
+  // Carries the API's reason (rate limit, bot check) so the form can show it
+  const contentType = response.headers.get('content-type') ?? '';
+  const detail = contentType.includes('application/json') ? formatErrorDetail((await response.json()).detail) : null;
+  throw new Error(detail ?? `API error: ${response.status}`);
 }
 
 export async function getPublicTeam(): Promise<PublicTeamMember[]> {

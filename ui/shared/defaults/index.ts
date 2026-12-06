@@ -21,3 +21,6 @@ export type { StepConfigDefaults } from './step-config';
 
 export { NOTIFICATION_DEFAULTS } from './notification';
 export type { NotificationDefaults } from './notification';
+
+export { BILLING_PLAN_FORM_DEFAULTS, PLAN_COLOR_PRESETS } from './billing';
+export type { BillingPlanFormDefaults, PlanCardColors, PlanColorPreset } from './billing';

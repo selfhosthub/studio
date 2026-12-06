@@ -37,16 +37,21 @@ export function readListPref<T>(key: string, fallback: T, guard: ListPrefGuard<T
  * useState for one list-page preference, kept in localStorage under
  * shs:list:<page>:<field>. A stored value the guard rejects, or storage that
  * throws, yields the default. The key is removed while the value equals the default.
- * Without a page the value lives in memory only.
+ * Without a page the value lives in memory only. An initial value the guard
+ * accepts, such as one from the address, wins over the stored one.
  */
 export function useListPref<T>(
   page: ListPrefPage | undefined,
   field: string,
   defaultValue: T,
   guard: ListPrefGuard<T>,
+  initial?: unknown,
 ): [T, Dispatch<SetStateAction<T>>] {
   const key = page ? listPrefKey(page, field) : null;
-  const [value, setValue] = useState<T>(() => (key ? readListPref(key, defaultValue, guard) : defaultValue));
+  const [value, setValue] = useState<T>(() => {
+    if (initial !== undefined && guard(initial)) return initial;
+    return key ? readListPref(key, defaultValue, guard) : defaultValue;
+  });
 
   useEffect(() => {
     if (!key) return;

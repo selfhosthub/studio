@@ -9,15 +9,25 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.application.services.public_content_service import PublicContentService
 from app.config.settings import settings
 from app.infrastructure.maintenance import state as maintenance_state
 from app.infrastructure.security.asset_signing import verify_asset
-from app.presentation.api.dependencies import get_public_content_service
+from app.application.services.billing_account_service import BillingAccountService
+from app.application.services.account_email_service import AccountEmailService
+from app.presentation.api.abuse_guard import AbuseGuard, get_abuse_guard
+from app.application.services.contact_mail_service import ContactMailService
+from app.presentation.api.dependencies import (
+    get_account_email_service,
+    get_contact_mail_service,
+    get_billing_account_service_bypass,
+    get_public_content_service,
+)
+from app.presentation.api.models.billing import PublicPlanResponse, PublicPlansResponse
 
 logger = logging.getLogger(__name__)
 
@@ -220,6 +230,7 @@ class ContactFormRequest(BaseModel):
     company: Optional[str] = None
     subject: str
     message: str
+    turnstile_token: Optional[str] = None
 
 
 class ContactFormResponse(BaseModel):
@@ -230,13 +241,18 @@ class ContactFormResponse(BaseModel):
 @router.post("/contact", response_model=ContactFormResponse)
 async def submit_contact_form(
     form: ContactFormRequest,
+    request: Request,
+    guard: AbuseGuard = Depends(get_abuse_guard),
+    contact_mail: ContactMailService = Depends(get_contact_mail_service),
 ) -> ContactFormResponse:
-    """Currently log-only; future: email notification or ticket creation."""
+    """Logged, and mailed to the super admins when the Email page switches that on. 429 past its rate limit; 400 when Turnstile is on and fails."""
+    await guard.check(request, "contact", form.email, form.turnstile_token)
     try:
         logger.info(
             f"Contact form submission: name={form.name}, email={form.email}, "
             f"subject={form.subject}, company={form.company}"
         )
+        await contact_mail.forward(form.name, form.email, form.company, form.subject, form.message)
         return ContactFormResponse(
             success=True,
             message="Thank you for your message. We'll get back to you soon.",
@@ -271,6 +287,56 @@ async def get_site_content(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to fetch site content",
         )
+
+
+class PublicPageSummary(BaseModel):
+    slug: str
+    title: str
+    show_in_nav: bool = False
+
+
+class PublicPageHero(BaseModel):
+    visible: bool = True
+    headline: Optional[str] = None
+    subtext: Optional[str] = None
+    cta_text: Optional[str] = None
+    cta_link: Optional[str] = None
+
+
+class PublicPageResponse(BaseModel):
+    slug: str
+    title: str
+    description: Optional[str] = None
+    hero: PublicPageHero = Field(default_factory=lambda: PublicPageHero.model_validate({}))
+    body: str = ""
+    width: str = "standard"
+
+
+class PageSettingsResponse(BaseModel):
+    pages: List[PublicPageSummary] = []
+    button_color: Optional[str] = None
+    button_text_color: Optional[str] = None
+    home_slug: Optional[str] = None
+
+
+@router.get("/page-settings", response_model=PageSettingsResponse)
+async def get_page_settings(
+    service: PublicContentService = Depends(get_public_content_service),
+) -> PageSettingsResponse:
+    """Published pages for the navbar, page button colors and the custom home page's address."""
+    return PageSettingsResponse(**await service.get_page_settings())
+
+
+@router.get("/pages/{slug}", response_model=PublicPageResponse)
+async def get_public_page(
+    slug: str,
+    service: PublicContentService = Depends(get_public_content_service),
+) -> PublicPageResponse:
+    """A published custom page by its address."""
+    page = await service.get_page(slug)
+    if page is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Page not found")
+    return PublicPageResponse.model_validate(page)
 
 
 class PageVisibilityResponse(BaseModel):
@@ -412,12 +478,41 @@ async def get_allow_registration(service: PublicContentService) -> bool:
 
 class RegistrationSettingsResponse(BaseModel):
     allow_registration: bool = False
+    email_enabled: bool = False
+    turnstile_site_key: Optional[str] = None
 
 
 @router.get("/registration-settings", response_model=RegistrationSettingsResponse)
 async def get_registration_settings(
     service: PublicContentService = Depends(get_public_content_service),
+    account_mail: AccountEmailService = Depends(get_account_email_service),
 ) -> RegistrationSettingsResponse:
-    """Reads same DB row admin writes via PUT /site-content/settings/registration."""
+    """Reads same DB row admin writes via PUT /site-content/settings/registration; email_enabled shows the password reset link."""
     allow = await get_allow_registration(service)
-    return RegistrationSettingsResponse(allow_registration=allow)
+    email_settings = await account_mail.email_service.get_settings()
+    return RegistrationSettingsResponse(
+        allow_registration=allow,
+        email_enabled=email_settings.configured,
+        turnstile_site_key=email_settings.turnstile_site_key if email_settings.turnstile_enabled else None,
+    )
+
+
+@router.get("/plans", response_model=PublicPlansResponse)
+async def get_public_plans(
+    service: BillingAccountService = Depends(get_billing_account_service_bypass),
+) -> PublicPlansResponse:
+    """Active plans and the free plan and trial switches, for the pricing and register pages."""
+    settings = await service.settings_repository.get()
+    enabled = bool(settings and settings.enabled)
+    plans = await service.list_plans() if enabled else []
+    return PublicPlansResponse(
+        billing_enabled=enabled,
+        free_plan_enabled=bool(settings and settings.free_plan_enabled),
+        trials_enabled=bool(settings and settings.trials_enabled),
+        trial_days=settings.trial_days if settings else 0,
+        banner_title=settings.pricing_banner_title if enabled and settings else None,
+        banner_text=settings.pricing_banner_text if enabled and settings else None,
+        usage_name=settings.usage_name if settings else None,
+        usage_name_plural=settings.usage_name_plural if settings else None,
+        plans=[PublicPlanResponse.from_domain(p) for p in plans],
+    )

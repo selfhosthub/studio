@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Link2, Type } from 'lucide-react';
 import { getPrompts } from '@/shared/api';
+import { STEP_CONFIG_DEFAULTS } from '@/shared/defaults';
 import { getEffectiveOutputs } from '@/shared/lib/step-utils';
 import type {
   Prompt,
@@ -304,7 +305,7 @@ export function PromptInput({
               onChange={(e) => handleVariableChange(v.name, e.target.value)}
               className="form-select text-sm w-full"
             >
-              <option value="">(empty - line excluded)</option>
+              <option value="">{STEP_CONFIG_DEFAULTS.emptyPromptVariablePlaceholder}</option>
               {v.options.map((opt) => (
                 <option key={opt} value={opt}>
                   {opt}
@@ -317,7 +318,7 @@ export function PromptInput({
               value={currentValue}
               onChange={(e) => handleVariableChange(v.name, e.target.value)}
               className="form-input text-sm w-full"
-              placeholder={v.default || '(empty - line excluded)'}
+              placeholder={v.default || STEP_CONFIG_DEFAULTS.emptyPromptVariablePlaceholder}
             />
           ) : (
             <textarea
@@ -325,7 +326,7 @@ export function PromptInput({
               onChange={(e) => handleVariableChange(v.name, e.target.value)}
               className="form-textarea text-sm w-full"
               rows={3}
-              placeholder={v.default || '(empty - line excluded)'}
+              placeholder={v.default || STEP_CONFIG_DEFAULTS.emptyPromptVariablePlaceholder}
             />
           )
         )}

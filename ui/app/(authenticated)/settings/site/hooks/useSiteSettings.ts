@@ -19,6 +19,8 @@ import type {
   PageVisibility,
   DisclosureBlock,
   ComplianceSettings,
+  SitePage,
+  PageButtonColors,
 } from '../types';
 import { SITE_TABS } from '../types';
 
@@ -106,14 +108,18 @@ export function useSiteSettings() {
   const confirm = useConfirm();
   const { refetch: refetchPageVisibility } = usePageVisibility();
 
-  const [activeTab, setActiveTab] = useState<TabId>('visibility');
+  const [activeTab, setActiveTab] = useState<TabId>('pages');
   const [siteContent, setSiteContent] = useState<SiteContent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
   // Form states
   const [heroConfig, setHeroConfig] = useState<HeroConfig>(DEFAULT_HERO);
-  const [allowRegistration, setAllowRegistration] = useState(false);
+  const [pages, setPagesState] = useState<SitePage[]>([]);
+  const setPages = (update: (prev: SitePage[]) => SitePage[]) => setPagesState(update);
+  const [pageButtons, setPageButtons] = useState<PageButtonColors>({ button_color: null, button_text_color: null });
+  const [homeSlug, setHomeSlug] = useState<string | null>(null);
+  const [supportBody, setSupportBody] = useState('');
   const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
   const [features, setFeatures] = useState<FeatureBlock[]>([]);
   const [termsContent, setTermsContent] = useState('');
@@ -155,6 +161,14 @@ export function useSiteSettings() {
                 setFeatures(sortedFeatures);
               }
               break;
+            case 'pages':
+              setPagesState(Array.isArray(item.content.pages) ? item.content.pages : []);
+              setHomeSlug(item.content.home_slug ?? null);
+              setPageButtons({
+                button_color: item.content.button_color ?? null,
+                button_text_color: item.content.button_text_color ?? null,
+              });
+              break;
             case 'terms':
               setTermsContent(item.content.content || '');
               setTermsLastUpdated(item.content.last_updated || '');
@@ -168,6 +182,9 @@ export function useSiteSettings() {
               setContactPhone(item.content.phone || '');
               setContactAddress(item.content.address || '');
               break;
+            case 'support':
+              setSupportBody(item.content.body || '');
+              break;
             case 'about':
               setAboutTitle(item.content.title || '');
               setAboutSubtitle(item.content.subtitle || '');
@@ -179,9 +196,6 @@ export function useSiteSettings() {
                   ...prev,
                   ...item.content.page_visibility,
                 }));
-              }
-              if (item.content.site_settings) {
-                setAllowRegistration(item.content.site_settings.allow_registration !== false);
               }
               if (item.content.compliance) {
                 setComplianceSettings(prev => ({
@@ -222,9 +236,13 @@ export function useSiteSettings() {
   const buildRequests = (tab: TabId): SaveRequest[] => {
     switch (tab) {
       case 'visibility':
+        return [{ endpoint: '/site-content/settings/page-visibility', body: pageVisibility }];
+      case 'pages':
         return [
-          { endpoint: '/site-content/settings/page-visibility', body: pageVisibility },
-          { endpoint: '/site-content/settings/registration', body: { allow_registration: allowRegistration } },
+          {
+            endpoint: '/site-content/pages',
+            body: { pages, ...pageButtons, home_slug: pages.some((p) => p.slug === homeSlug) ? homeSlug : null },
+          },
         ];
       case 'hero':
         return [{ endpoint: '/site-content/home/hero', body: heroConfig }];
@@ -241,6 +259,10 @@ export function useSiteSettings() {
           endpoint: '/site-content/contact',
           body: { email: contactEmail || null, phone: contactPhone || null, address: contactAddress || null },
         }];
+      case 'support':
+        return [{ endpoint: '/site-content/support', body: { body: supportBody } }];
+      case 'docs':
+        return [];
       case 'about':
         return [{ endpoint: '/site-content/about/story', body: { title: aboutTitle || null, subtitle: aboutSubtitle || null, story: aboutStory } }];
       case 'compliance':
@@ -387,9 +409,17 @@ export function useSiteSettings() {
     // Hero
     heroConfig,
     setHeroConfig,
-    // Registration
-    allowRegistration,
-    setAllowRegistration,
+    // Pages
+    pages,
+    setPages,
+    pageButtons,
+    setPageButtons,
+    homeSlug,
+    setHomeSlug,
+    confirmRemove,
+    // Support
+    supportBody,
+    setSupportBody,
     // Testimonials
     testimonials,
     addTestimonial,

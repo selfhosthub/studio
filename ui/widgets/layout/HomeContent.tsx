@@ -5,7 +5,9 @@
 import { useBranding } from '@/entities/organization';
 import { useMaintenance } from '@/features/maintenance';
 import { useApiStatus } from '@/shared/hooks/useApiStatus';
+import type { PublicPage } from '@/shared/api';
 import { AdminBrandingBanner, Features, Hero, Testimonials } from '@/widgets/layout';
+import { CustomPageView } from './CustomPageView';
 
 function MaintenancePage({ reason }: { reason?: string | null }) {
   return (
@@ -80,7 +82,8 @@ function ApiUnavailablePage() {
   );
 }
 
-export default function HomeContent() {
+// The default home page, or the custom page the server loaded as the home page.
+export default function HomeContent({ homePage = null }: { homePage?: PublicPage | null }) {
   const apiStatus = useApiStatus();
   const { branding, isLoading: brandingLoading } = useBranding();
   const { maintenanceMode, reason, isLoading: maintenanceLoading } = useMaintenance();
@@ -99,6 +102,15 @@ export default function HomeContent() {
 
   if (!brandingLoading && !branding.companyName) {
     return <ApiUnavailablePage />;
+  }
+
+  if (homePage) {
+    return (
+      <>
+        <AdminBrandingBanner />
+        <CustomPageView page={homePage} />
+      </>
+    );
   }
 
   return (

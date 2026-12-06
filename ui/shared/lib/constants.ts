@@ -119,7 +119,8 @@ export const STORAGE_KEYS = {
 /** Extend this union when adding a new list page - compile-time check enforces consistent localStorage key naming. */
 export type ListPageSizeFeature =
   | 'instances'
-  | 'organizations';
+  | 'organizations'
+  | 'billing-subscriptions';
 
 export function listPageSizeKey(feature: ListPageSizeFeature): string {
   return `${feature}-list-pageSize`;
@@ -159,7 +160,8 @@ export type ListPrefPage =
   | 'infra-storage'
   | 'infra-enrollment'
   | 'infra-enrollment-requests'
-  | 'notifications';
+  | 'notifications'
+  | 'billing-subscriptions';
 
 export function listPrefKey(page: ListPrefPage, field: string): string {
   return `${LIST_PREF_PREFIX}${page}:${field}`;

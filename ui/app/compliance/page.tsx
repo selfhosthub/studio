@@ -3,7 +3,7 @@
 export const dynamic = 'force-dynamic';
 
 import { notFound } from 'next/navigation';
-import { PublicNavbar, PublicFooter } from '@/widgets/layout';
+import { PageHero, PublicNavbar, PublicFooter } from '@/widgets/layout';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { isPageVisible, serverFetch } from '@/shared/lib/page-visibility';
@@ -44,14 +44,7 @@ export default async function CompliancePage() {
       <PublicNavbar />
 
       {/* Hero Section */}
-      <section className="bg-gradient-to-r from-blue-600 to-indigo-700 text-white py-16">
-        <div className="container mx-auto px-4">
-          <div className="max-w-4xl mx-auto">
-            <h1 className="text-4xl md:text-5xl font-bold mb-4">Compliance</h1>
-            <p className="text-lg">Service disclosures and compliance information</p>
-          </div>
-        </div>
-      </section>
+      <PageHero headline="Compliance" subtext="Service disclosures and compliance information" />
 
       {/* Table of Contents */}
       {disclosures.length > 1 && (

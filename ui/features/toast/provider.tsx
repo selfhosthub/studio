@@ -148,7 +148,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       {isMounted &&
         createPortal(
-          <div className="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:right-4 z-50 flex flex-col items-end gap-2" aria-live="polite" role="status">
+          // Top right, below the page's action buttons, so Save and Run stay clickable while toasts show
+          <div className="fixed top-38 inset-x-4 sm:inset-x-auto sm:right-4 z-50 flex flex-col items-end gap-2" aria-live="polite" role="status">
             {toasts.map((t) => (
               <ToastNotification key={t.id} toast={t} onClose={removeToast} />
             ))}

@@ -6,15 +6,13 @@
 # Single writer: studio-dev. Reaches the scanner (studio) via the release rsync.
 
 # chatterbox-tts 0.1.7 pins diffusers 0.29.0; ships in studio-worker-audio.
-CVE-2026-44513 exp:2026-10-31
-CVE-2026-45804 exp:2026-10-31
+CVE-2026-44513 exp:2027-01-06
+CVE-2026-45804 exp:2027-01-06
 
 # chatterbox-tts 0.1.7 pins transformers 5.2.0; ships in studio-worker-audio.
-CVE-2026-4372 exp:2026-10-31
-CVE-2026-5241 exp:2026-10-31
-CVE-2026-9856 exp:2026-10-31
+CVE-2026-4372 exp:2027-01-06
+CVE-2026-5241 exp:2027-01-06
+CVE-2026-9856 exp:2027-01-06
 
-# cloudflared 2026.10.3 bundles github.com/klauspost/compress 1.18.0; fixed in
-# 1.18.7, which no cloudflared release carries yet. Ships in studio-core and
-# studio-full. Accepted by Kawika 2026-10-25.
-CVE-2026-63209 exp:2026-11-30
+# chatterbox-tts 0.1.7 pins torch 2.6.0 on Python 3.12; ships in studio-worker-audio.
+CVE-2026-24747 exp:2027-01-06

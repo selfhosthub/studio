@@ -95,13 +95,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpng16-16t64 \
     && apt-get install -y --only-upgrade \
     bsdutils libblkid1 liblastlog2-2 libmount1 libsmartcols1 libuuid1 login mount util-linux \
-    libssl3t64 openssl openssl-provider-legacy \
+    libssl3t64 openssl openssl-provider-legacy libzstd1 \
     perl-base gzip libpcre2-8-0 libsqlite3-0 libbrotli1 \
     && rm -rf /var/lib/apt/lists/*
 
 # cloudflared from upstream binary release. Cloudflare's apt repo doesn't
 # carry trixie (Debian 13) yet; binary works on both amd64 and arm64.
-ARG CLOUDFLARED_VERSION=2026.10.3
+ARG CLOUDFLARED_VERSION=2026.11.2
 RUN ARCH="$(dpkg --print-architecture)" \
     && curl -fsSL "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-${ARCH}" \
         -o /usr/local/bin/cloudflared \

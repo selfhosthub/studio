@@ -1328,6 +1328,8 @@ class NotificationModel(Base):
     )
     category: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     action_url: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
+    # When email delivery considered this notification; None until then
+    email_handled_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     read_at: Mapped[Optional[datetime]] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )
@@ -1356,6 +1358,11 @@ class NotificationModel(Base):
         Index("ix_notifications_recipient_status", "recipient_id", "status"),
         Index("ix_notifications_organization_status", "organization_id", "status"),
         Index("ix_notifications_channel_type", "channel_type"),
+        Index(
+            "ix_notifications_email_pending",
+            "created_at",
+            postgresql_where=text("email_handled_at IS NULL"),
+        ),
     )
 
 
@@ -1962,6 +1969,449 @@ class DocumentationModel(Base):
         UniqueConstraint("slug", "doc_type", name="uix_documentation_slug_doc_type"),
         Index("ix_documentation_doc_type_active", "doc_type", "active"),
     )
+
+
+class BillingSettingsModel(Base):
+    """The deployment's one billing configuration row."""
+
+    __tablename__ = "billing_settings"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    free_plan_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    trials_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    trial_days: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=3, server_default=text("3")
+    )
+    quota_grace_hours: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=72, server_default=text("72")
+    )
+    access_grace_days: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=7, server_default=text("7")
+    )
+    pricing_banner_title: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    pricing_banner_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    usage_name: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    usage_name_plural: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    run_rollover: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="reset", server_default=text("'reset'")
+    )
+    run_rollover_cap: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    run_pack_expiry_months: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    updated_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+    )
+
+
+class BillingPlanModel(Base):
+    """A plan or add-on pack: price, interval and the quotas it grants."""
+
+    __tablename__ = "billing_plans"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    slug: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, default="plan")
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    price_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    currency: Mapped[str] = mapped_column(String(8), nullable=False, default="usd")
+    interval: Mapped[str] = mapped_column(String(16), nullable=False, default="monthly")
+    quotas: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    provider_product_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    provider_price_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    annual_price_cents: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    provider_annual_price_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    color: Mapped[Optional[str]] = mapped_column(String(7), nullable=True)
+    color_text: Mapped[Optional[str]] = mapped_column(String(7), nullable=True)
+    color_button: Mapped[Optional[str]] = mapped_column(String(7), nullable=True)
+    color_button_text: Mapped[Optional[str]] = mapped_column(String(7), nullable=True)
+    highlight: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    plan_metadata: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+    )
+
+
+class SubscriptionModel(Base):
+    """An organization's subscription to a plan."""
+
+    __tablename__ = "subscriptions"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id"), nullable=False, index=True
+    )
+    plan_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("billing_plans.id"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="stripe")
+    provider_customer_id: Mapped[Optional[str]] = mapped_column(
+        String(255), nullable=True, index=True
+    )
+    provider_subscription_id: Mapped[Optional[str]] = mapped_column(
+        String(255), nullable=True, unique=True
+    )
+    started_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False)
+    trial_end: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    current_period_start: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    current_period_end: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    cancel_at_period_end: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
+    canceled_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    ended_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    synced_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    billing_interval: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+    )
+
+    __table_args__ = (
+        Index("ix_subscriptions_org_ended", "organization_id", "ended_at"),
+    )
+
+
+class OrganizationQuotaModel(Base):
+    """Per-org quota overrides and soft-quota grace windows."""
+
+    __tablename__ = "organization_quotas"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id"), nullable=False, unique=True
+    )
+    overrides: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    grace_until: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    access_grace_until: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    updated_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+    )
+
+
+class QuotaOverrideRecordModel(Base):
+    """Audit row for one super-admin quota change."""
+
+    __tablename__ = "organization_quota_overrides"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id"), nullable=False, index=True
+    )
+    quota: Mapped[str] = mapped_column(String(32), nullable=False)
+    old_value: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    new_value: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    actor_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC)
+    )
+
+
+class UsageRecordModel(Base):
+    """One counted unit of a metered quota, unique per org, metric and instance."""
+
+    __tablename__ = "usage_records"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id"), nullable=False
+    )
+    metric: Mapped[str] = mapped_column(String(32), nullable=False)
+    instance_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    window_start: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC)
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "organization_id", "metric", "instance_id", name="uix_usage_org_metric_instance"
+        ),
+        Index("ix_usage_org_metric_window", "organization_id", "metric", "window_start"),
+    )
+
+
+class RunCreditModel(Base):
+    """Runs an organization holds beyond its plan: a bought pack or runs carried over."""
+
+    __tablename__ = "run_credits"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    runs: Mapped[int] = mapped_column(Integer, nullable=False)
+    used: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    expires_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    window_start: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    plan_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("billing_plans.id", ondelete="SET NULL"), nullable=True
+    )
+    provider_ref: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, unique=True)
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC)
+    )
+
+    __table_args__ = (
+        UniqueConstraint("organization_id", "kind", "window_start", name="uix_run_credit_org_kind_window"),
+        Index("ix_run_credits_org", "organization_id"),
+    )
+
+
+class ProviderEventModel(Base):
+    """One webhook delivery from a payment provider; unique per provider and event id."""
+
+    __tablename__ = "provider_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    event_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    payload: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="received")
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    subscription_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
+    received_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC)
+    )
+    processed_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+
+    __table_args__ = (
+        UniqueConstraint("provider", "event_id", name="uix_provider_event"),
+        Index("ix_provider_events_status", "provider", "status"),
+    )
+
+
+class BillingTransactionModel(Base):
+    """One money or access event for an organization."""
+
+    __tablename__ = "billing_transactions"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False, default="manual")
+    provider_ids: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    amount_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    currency: Mapped[str] = mapped_column(String(8), nullable=False, default="usd")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="succeeded")
+    period_start: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    period_end: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    receipt_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    actor_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
+    occurred_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC)
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC)
+    )
+
+    __table_args__ = (
+        Index("ix_billing_transactions_org_occurred", "organization_id", "occurred_at"),
+    )
+
+
+class EmailSettingsModel(Base):
+    """The deployment's one SMTP configuration row."""
+
+    __tablename__ = "email_settings"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    smtp_host: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    smtp_port: Mapped[int] = mapped_column(Integer, nullable=False, default=587, server_default=text("587"))
+    smtp_security: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="starttls", server_default=text("'starttls'")
+    )
+    smtp_username: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    # Fernet ciphertext of the SMTP password
+    smtp_password: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    from_name: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    from_address: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    reply_to: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    turnstile_site_key: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    contact_to_super_admins: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    # Fernet ciphertext of the Turnstile secret key
+    turnstile_secret: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # Weekly digest day (0 Monday to 6 Sunday) and hour, in UTC
+    digest_weekday: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    digest_hour: Mapped[int] = mapped_column(Integer, nullable=False, default=9, server_default=text("9"))
+    updated_by: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC))
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)
+    )
+
+
+class OutboundEmailModel(Base):
+    """One message in the outbox."""
+
+    __tablename__ = "outbound_emails"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    to_address: Mapped[str] = mapped_column(String(255), nullable=False)
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    text_body: Mapped[str] = mapped_column(Text, nullable=False)
+    html_body: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    kind: Mapped[str] = mapped_column(String(40), nullable=False, default="general")
+    user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    next_attempt_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False)
+    sent_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    unsubscribe_url: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
+    reply_to: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC))
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)
+    )
+
+    __table_args__ = (
+        Index("ix_outbound_emails_due", "status", "next_attempt_at"),
+        Index("ix_outbound_emails_created", "created_at"),
+    )
+
+
+class AccountTokenModel(Base):
+    """A single-use mailed link; only the SHA-256 of the token is stored."""
+
+    __tablename__ = "account_tokens"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    purpose: Mapped[str] = mapped_column(String(32), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    data: Mapped[Dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    expires_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False)
+    used_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    cancelled_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC))
+
+    __table_args__ = (Index("ix_account_tokens_user_purpose", "user_id", "purpose"),)
+
+
+class EmailPreferencesModel(Base):
+    """A user's choices for notification email; a missing row means the defaults."""
+
+    __tablename__ = "email_preferences"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    modes: Mapped[Dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    unsubscribed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    digest_sent_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC))
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)
+    )
+
+
+class RateLimitCounterModel(Base):
+    """Requests counted per key in fixed windows, shared by every API process."""
+
+    __tablename__ = "rate_limit_counters"
+
+    key: Mapped[str] = mapped_column(String(255), primary_key=True)
+    window_start: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    __table_args__ = (Index("ix_rate_limit_counters_window", "window_start"),)
 
 
 # Every Session refuses to store a plaintext secret.

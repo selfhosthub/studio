@@ -7,6 +7,7 @@ from collections import deque
 from typing import Deque, Optional
 
 from fastapi import WebSocket, status
+from starlette.requests import HTTPConnection
 
 from app.config.constants import (
     WS_CLOSE_REASON_IP_LIMIT,
@@ -16,7 +17,7 @@ from app.config.settings import settings
 from app.presentation.websockets.manager import ConnectionManager
 
 
-def extract_client_ip(websocket: WebSocket) -> str:
+def extract_client_ip(websocket: HTTPConnection) -> str:
     """Originating client IP via deployment-aware fallback.
 
     Order: CF-Connecting-IP (Cloudflare tunnel) → X-Forwarded-For leftmost

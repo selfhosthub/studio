@@ -3,7 +3,7 @@
 export const dynamic = 'force-dynamic';
 
 import { notFound } from 'next/navigation';
-import { Navbar, Footer } from '@/widgets/layout';
+import { Navbar, Footer, PageHero } from '@/widgets/layout';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { isPageVisible, serverFetch } from '@/shared/lib/page-visibility';
@@ -48,16 +48,7 @@ export default async function TermsPage() {
       <Navbar />
 
       {/* Hero Section */}
-      <section className="bg-gradient-to-r from-blue-600 to-indigo-700 text-white py-16">
-        <div className="container mx-auto px-4">
-          <div className="max-w-4xl mx-auto">
-            <h1 className="text-4xl md:text-5xl font-bold mb-4">Terms of Service</h1>
-            {content.last_updated && (
-              <p className="text-lg opacity-90">Last updated: {content.last_updated}</p>
-            )}
-          </div>
-        </div>
-      </section>
+      <PageHero headline="Terms of Service" subtext={content.last_updated ? `Last updated: ${content.last_updated}` : null} />
 
       {/* Content */}
       <section className="py-16">

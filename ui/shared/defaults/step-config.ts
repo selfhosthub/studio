@@ -27,6 +27,8 @@ export interface StepConfigDefaults {
   completionMode: 'get' | 'webhook';
   /** Parameter-section title when the service declares no custom parameter_title. */
   parameterSectionTitle: string;
+  /** Placeholder for an empty prompt variable field. */
+  emptyPromptVariablePlaceholder: string;
 }
 
 export const STEP_CONFIG_DEFAULTS: StepConfigDefaults = {
@@ -37,4 +39,5 @@ export const STEP_CONFIG_DEFAULTS: StepConfigDefaults = {
   filesPerIteration: 1,
   completionMode: 'get',
   parameterSectionTitle: 'Service Parameters',
+  emptyPromptVariablePlaceholder: '(empty)',
 };

@@ -9,9 +9,11 @@ import { useUser } from '@/entities/user';
 import { useBranding } from '@/entities/organization';
 import { UserAvatar } from '@/shared/ui';
 import { Menu, HelpCircle } from 'lucide-react';
+import NavPageLinks from './NavPageLinks';
 import DarkModeToggle from "./DarkModeToggle";
 import { NotificationBell } from '@/features/notifications';
 import { useRegistrationSettings } from '@/entities/registration';
+import { openSetupChecklist } from '@/features/setup-checklist';
 
 type NavbarProps = {
   onMobileMenuToggle?: () => void;
@@ -33,6 +35,7 @@ const Navbar = ({ onMobileMenuToggle }: NavbarProps) => {
   const isAuthLoading = userContext?.isLoading ?? true;
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
   const toggleMenu = () => setIsMenuOpen(!isMenuOpen);
@@ -107,14 +110,51 @@ const Navbar = ({ onMobileMenuToggle }: NavbarProps) => {
                 {/* Notification bell */}
                 <NotificationBell />
 
-                {/* Help icon - links to documentation */}
-                <Link
-                  href="/docs"
-                  className="p-1.5 rounded-md opacity-80 hover:opacity-100 transition-opacity text-info"
-                  title="Documentation"
-                >
-                  <HelpCircle size={20} />
-                </Link>
+                {/* Help: documentation, and for super admins the setup checklist */}
+                {userData.role === 'super_admin' ? (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setIsHelpOpen((open) => !open)}
+                      className="p-1.5 rounded-md opacity-80 hover:opacity-100 transition-opacity text-info"
+                      title="Help"
+                      aria-label="Help"
+                      aria-expanded={isHelpOpen}
+                      aria-haspopup="true"
+                    >
+                      <HelpCircle size={20} />
+                    </button>
+                    {isHelpOpen && (
+                      <div className="absolute right-0 mt-2 w-48 rounded-md shadow-lg py-1 bg-card ring-1 ring-black ring-opacity-5 z-10">
+                        <Link
+                          href="/docs"
+                          onClick={() => setIsHelpOpen(false)}
+                          className="block px-4 py-2 text-sm text-secondary hover:bg-card"
+                        >
+                          Documentation
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsHelpOpen(false);
+                            openSetupChecklist();
+                          }}
+                          className="block w-full text-left px-4 py-2 text-sm text-secondary hover:bg-card"
+                        >
+                          Setup checklist
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <Link
+                    href="/docs"
+                    className="p-1.5 rounded-md opacity-80 hover:opacity-100 transition-opacity text-info"
+                    title="Documentation"
+                  >
+                    <HelpCircle size={20} />
+                  </Link>
+                )}
 
                 {/* Dashboard link (hidden on mobile) */}
                 <Link
@@ -168,6 +208,7 @@ const Navbar = ({ onMobileMenuToggle }: NavbarProps) => {
               </>
             ) : (
               <>
+                <NavPageLinks />
                 <DarkModeToggle />
                 <Link
                   href="/login"

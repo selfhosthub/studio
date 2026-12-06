@@ -12,7 +12,11 @@ import re
 import uuid
 from typing import Any, Dict, Optional
 
-from app.application.services.mapping_resolver import MappingResolver
+from app.application.services.mapping_resolver import (
+    MappingResolver,
+    UnresolvedMappingError,
+)
+from app.domain.prompt.models import RequiredPromptVariableError
 
 logger = logging.getLogger(__name__)
 
@@ -362,6 +366,8 @@ async def pre_resolve_prompts(
             for var_name, var_value in variable_values.items():
                 if var_value:
                     collected_prompt_variables[var_name] = var_value
+        except RequiredPromptVariableError as e:
+            raise UnresolvedMappingError(f"Prompt '{key}': {e}") from e
         except Exception as e:
             logger.error(f"Failed to assemble prompt for '{key}': {e}")
             raise ValueError(f"Prompt assembly failed for '{key}': {e}") from e

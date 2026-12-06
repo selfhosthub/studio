@@ -3,6 +3,7 @@
 """Organization and user management API endpoints."""
 
 import logging
+import secrets
 from datetime import datetime
 from pathlib import Path as FilePath
 from typing import Any, Dict, List, Optional
@@ -30,7 +31,10 @@ from app.domain.common.exceptions import InvalidStateTransition
 from app.domain.common.value_objects import Role
 from app.domain.organization.repository import OrganizationRepository, UserRepository
 from app.domain.workflow.repository import WorkflowRepository
+from app.application.services.account_email_service import AccountEmailService
+from app.domain.email.account_tokens import TokenPurpose
 from app.presentation.api.dependencies import (
+    get_account_email_service,
     get_audit_service,
     get_current_user,
     get_organization_repository,
@@ -428,6 +432,7 @@ async def get_organization_members(
     verified_org_id: UUID = Depends(verify_org_access),
     user: Dict[str, Any] = Depends(get_current_user),
     service: OrganizationService = Depends(get_organization_member_service),
+    account_mail: AccountEmailService = Depends(get_account_email_service),
 ):
     """
     List organization members.
@@ -445,6 +450,7 @@ async def get_organization_members(
         )
 
     users = await service.list_users(organization_id, skip=skip, limit=limit)
+    pending = await account_mail.token_repository.open_users([u.id for u in users], TokenPurpose.INVITE)
     return [
         UserResponseModel(
             id=u.id,
@@ -458,6 +464,7 @@ async def get_organization_members(
             is_active=u.is_active,
             created_at=u.created_at,
             updated_at=u.updated_at,
+            invite_pending=u.id in pending,
         )
         for u in users
     ]
@@ -473,30 +480,72 @@ async def create_organization_member(
     user_request: UserCreateRequest,
     user: Dict[str, Any] = Depends(require_admin),
     service: OrganizationService = Depends(get_organization_member_service),
+    account_mail: AccountEmailService = Depends(get_account_email_service),
 ):
     """
     Add a new member to organization.
 
-    Requires admin privileges.
+    Requires admin privileges. Without a password, and with email on, the member is mailed
+    an invite to choose one; with a password and email on, they get a welcome email.
     """
     current_user_id = UUID(user["id"])
+    mail_on = await account_mail.mail_enabled()
+    invite = not user_request.password
+    if invite and not mail_on:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Set a password for the new user. Invites need email, which is off.",
+        )
 
     try:
         dto = UserCreateDTO(
             username=user_request.username,
             email=user_request.email,
-            password=user_request.password,
+            # An invited user signs in only after choosing a password from the mailed link
+            password=user_request.password or secrets.token_urlsafe(32),
             organization_id=organization_id,
             role=user_request.role,
             first_name=user_request.first_name,
             last_name=user_request.last_name,
             auto_activate=True,  # Users created via admin invite are auto-activated
         )
-        return await service.create_user(dto, current_user_id=current_user_id)
+        created = await service.create_user(dto, current_user_id=current_user_id)
     except (ValueError, ValidationError) as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=safe_error_message(e)
         )
+    if mail_on:
+        member = await account_mail.user_repository.get_by_id(created.id)
+        if member is not None:
+            inviter = " ".join(p for p in (user.get("first_name"), user.get("last_name")) if p) or user.get("username")
+            if invite:
+                await account_mail.invite(member, inviter, current_user_id)
+            else:
+                await account_mail.welcome(member, inviter)
+    return created
+
+
+@router.post(
+    "/{organization_id}/members/{user_id}/resend-invite",
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def resend_member_invite(
+    organization_id: UUID,
+    user_id: UUID,
+    user: Dict[str, Any] = Depends(require_admin),
+    account_mail: AccountEmailService = Depends(get_account_email_service),
+) -> Dict[str, str]:
+    """Mail a fresh invite link to a member who has not chosen a password; older links stop working."""
+    if user.get("role") != Role.SUPER_ADMIN and str(user.get("org_id")) != str(organization_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not a member of this organization")
+    if not await account_mail.mail_enabled():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invites need email, which is off.")
+    member = await account_mail.user_repository.get_by_id(user_id)
+    if member is None or member.organization_id != organization_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found in organization")
+    inviter = " ".join(p for p in (user.get("first_name"), user.get("last_name")) if p) or user.get("username")
+    await account_mail.invite(member, inviter, UUID(str(user["id"])))
+    return {"message": f"A new invite is on its way to {member.email.email}."}
 
 
 @router.delete(

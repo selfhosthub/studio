@@ -9,14 +9,23 @@ testimonials, terms, privacy policy, about page content, and contact info.
 
 import logging
 from datetime import UTC, datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.application.services.site_content_service import SiteContentService
 from app.domain.common.exceptions import EntityNotFoundError
+from app.domain.site_content.pages import (
+    BODY_MAX,
+    COLOR_PATTERN,
+    DESCRIPTION_MAX,
+    PAGES_ROW,
+    TITLE_MAX,
+    is_safe_link,
+    is_valid_slug,
+)
 from app.presentation.api.dependencies import (
     get_site_content_service,
     require_super_admin,
@@ -80,12 +89,75 @@ class FeaturesUpdateRequest(BaseModel):
     features: List[FeatureBlockItem]
 
 
+def _check_link(v: Optional[str]) -> Optional[str]:
+    if v and not is_safe_link(v):
+        raise ValueError("Use a site path such as /pricing, or an http(s) or mailto link")
+    return v
+
+
 class HeroUpdateRequest(BaseModel):
     visible: bool = True
     headline: Optional[str] = None
     subtext: Optional[str] = None
     cta_text: Optional[str] = None
     cta_link: Optional[str] = None
+
+    @field_validator("cta_link")
+    @classmethod
+    def _link(cls, v: Optional[str]) -> Optional[str]:
+        return _check_link(v)
+
+
+PageWidth = Literal["narrow", "standard", "wide"]
+
+
+class PageHero(BaseModel):
+    visible: bool = True
+    headline: Optional[str] = Field(None, max_length=200)
+    subtext: Optional[str] = Field(None, max_length=2000)
+    cta_text: Optional[str] = Field(None, max_length=60)
+    cta_link: Optional[str] = Field(None, max_length=500)
+
+    @field_validator("cta_link")
+    @classmethod
+    def _link(cls, v: Optional[str]) -> Optional[str]:
+        return _check_link(v)
+
+
+class SitePage(BaseModel):
+    slug: str
+    title: str = Field(..., min_length=1, max_length=TITLE_MAX)
+    description: Optional[str] = Field(None, max_length=DESCRIPTION_MAX)
+    published: bool = True
+    show_in_nav: bool = False
+    hero: PageHero = Field(default_factory=lambda: PageHero.model_validate({}))
+    body: str = Field("", max_length=BODY_MAX)
+    width: PageWidth = "standard"
+
+    @field_validator("slug")
+    @classmethod
+    def _slug(cls, v: str) -> str:
+        if not is_valid_slug(v):
+            raise ValueError(
+                "Use lowercase letters, numbers and hyphens, and an address no built-in page uses"
+            )
+        return v
+
+
+class PagesUpdateRequest(BaseModel):
+    pages: List[SitePage] = Field(default_factory=list, max_length=50)
+    button_color: Optional[str] = Field(None, pattern=COLOR_PATTERN)
+    button_text_color: Optional[str] = Field(None, pattern=COLOR_PATTERN)
+    home_slug: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _unique(self) -> "PagesUpdateRequest":
+        slugs = [p.slug for p in self.pages]
+        if len(slugs) != len(set(slugs)):
+            raise ValueError("Each page needs its own address")
+        if self.home_slug is not None and self.home_slug not in slugs:
+            raise ValueError("The home page must be one of your pages")
+        return self
 
 
 class RegistrationSettingsUpdateRequest(BaseModel):
@@ -107,6 +179,10 @@ class AboutStoryUpdateRequest(BaseModel):
     title: Optional[str] = None
     subtitle: Optional[str] = None
     story: str  # Markdown content
+
+
+class SupportUpdateRequest(BaseModel):
+    body: str = Field("", max_length=BODY_MAX)
 
 
 class ComplianceSettingsUpdateRequest(BaseModel):
@@ -453,6 +529,24 @@ async def update_about_story(
     )
 
 
+@router.put("/support", response_model=SiteContentResponse)
+async def update_support(
+    request: SupportUpdateRequest,
+    user: Dict[str, Any] = Depends(require_super_admin),
+    service: SiteContentService = Depends(get_site_content_service),
+) -> SiteContentResponse:
+    """Update the markdown shown on the support page. Super-admin only."""
+    content = await service.merge_content(page_id="support", key="body", value=request.body, updated_by=UUID(user["id"]))
+    if content is None:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to update support content")
+    return SiteContentResponse(
+        id=content["id"],
+        page_id=content["page_id"],
+        content=content["content"],
+        updated_at=content["updated_at"],
+    )
+
+
 @router.put("/settings/page-visibility", response_model=SiteContentResponse)
 async def update_page_visibility(
     request: PageVisibilityUpdateRequest,
@@ -589,6 +683,31 @@ async def update_hero(
         updated_by=UUID(user["id"]),
     )
 
+    return SiteContentResponse(
+        id=content["id"],
+        page_id=content["page_id"],
+        content=content["content"],
+        updated_at=content["updated_at"],
+    )
+
+
+@router.put("/pages", response_model=SiteContentResponse)
+async def update_pages(
+    request: PagesUpdateRequest,
+    user: Dict[str, Any] = Depends(require_super_admin),
+    service: SiteContentService = Depends(get_site_content_service),
+) -> SiteContentResponse:
+    """Replace the list of custom pages, in navbar order. Super-admin only."""
+    content = await service.update_or_create(
+        page_id=PAGES_ROW,
+        content_data={
+            "pages": [p.model_dump() for p in request.pages],
+            "button_color": request.button_color,
+            "button_text_color": request.button_text_color,
+            "home_slug": request.home_slug,
+        },
+        updated_by=UUID(user["id"]),
+    )
     return SiteContentResponse(
         id=content["id"],
         page_id=content["page_id"],

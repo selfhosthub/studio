@@ -7,7 +7,7 @@ work unchanged.
 """
 
 import uuid
-from typing import List, Optional
+from typing import TYPE_CHECKING, List, Optional
 
 from app.application.dtos import (
     OrganizationCreate,
@@ -28,6 +28,10 @@ from .org_service import OrgService
 from .user_service import UserService
 
 
+if TYPE_CHECKING:
+    from app.application.services.quota_service import QuotaService
+
+
 class OrganizationService:
     """Facade that preserves the original public API."""
 
@@ -37,6 +41,7 @@ class OrganizationService:
         user_repository: UserRepository,
         event_bus: EventBus,
         password_service: PasswordServiceInterface,
+        quota_service: Optional["QuotaService"] = None,
     ):
         self._org_service = OrgService(
             organization_repository=organization_repository,
@@ -48,6 +53,7 @@ class OrganizationService:
             user_repository=user_repository,
             event_bus=event_bus,
             password_service=password_service,
+            quota_service=quota_service,
         )
 
     # -- Organization operations --

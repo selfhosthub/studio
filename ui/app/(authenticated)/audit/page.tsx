@@ -25,6 +25,9 @@ import {
   ChevronRight,
   FileText,
   ListChecks,
+  CreditCard,
+  Gauge,
+  Mail,
 } from 'lucide-react';
 import {
   SearchInput,
@@ -40,7 +43,8 @@ const CATEGORY_FILTERS = ['all', 'security', 'configuration', 'access', 'audit']
 const SEVERITY_FILTERS = ['all', 'info', 'warning', 'critical'] as const;
 const RESOURCE_TYPE_FILTERS = [
   'all', 'secret', 'credential', 'user', 'organization', 'workflow', 'instance',
-  'instance_step', 'file', 'provider', 'package', 'audit_log',
+  'instance_step', 'file', 'provider', 'package', 'billing_settings', 'billing_plan',
+  'subscription', 'quota', 'email_settings', 'audit_log',
 ] as const;
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -56,6 +60,11 @@ const resourceTypeLabels: Record<string, { one: string; many: string }> = {
   file: { one: 'file', many: 'Files' },
   provider: { one: 'provider', many: 'Providers' },
   package: { one: 'package', many: 'Packages' },
+  billing_settings: { one: 'billing settings', many: 'Billing Settings' },
+  email_settings: { one: 'email settings', many: 'Email Settings' },
+  billing_plan: { one: 'plan', many: 'Plans' },
+  subscription: { one: 'subscription', many: 'Subscriptions' },
+  quota: { one: 'quota', many: 'Quotas' },
   audit_log: { one: 'audit log', many: 'Audit Logs' },
 };
 
@@ -75,6 +84,11 @@ const resourceTypeIcons: Record<string, React.ReactNode> = {
   provider: <Plug size={16} />,
   service: <Plug size={16} />,
   package: <Package size={16} />,
+  billing_settings: <CreditCard size={16} />,
+  email_settings: <Mail size={16} />,
+  billing_plan: <CreditCard size={16} />,
+  subscription: <CreditCard size={16} />,
+  quota: <Gauge size={16} />,
   audit_log: <Eye size={16} />,
 };
 

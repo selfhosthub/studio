@@ -30,6 +30,12 @@
   ::file-selector-button {
     border-color: var(--color-gray-200, currentcolor);
   }
+
+  /* Tailwind 4 gives buttons the arrow cursor; a clickable button shows the hand */
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
 @utility scrollbar-hide {
@@ -367,6 +373,28 @@
     @apply border border-gray-200 dark:border-gray-700;
   }
 
+  /* A striped table shades every other body row */
+  .table-striped tbody tr:nth-child(even),
+  .table-striped tbody tr:nth-child(even) td {
+    @apply bg-gray-50 dark:bg-gray-800/60;
+  }
+
+  .table-striped tbody tr:hover,
+  .table-striped tbody tr:hover td {
+    @apply bg-gray-100 dark:bg-gray-700;
+  }
+
+  /* A dense table keeps its rows short: tighter cell padding */
+  .table-dense .table-cell,
+  .table-dense td {
+    @apply px-3 py-2;
+  }
+
+  .table-dense th,
+  .table-dense .table-header-cell {
+    @apply px-3 py-2;
+  }
+
   /* Table footer - lighter like header (for pagination) */
   .table-footer,
   tfoot {
@@ -654,6 +682,11 @@
 
   .badge-default {
     @apply bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300;
+  }
+
+  /* Something switched off: a darker grey, readable on white and on striped rows */
+  .badge-off {
+    @apply bg-gray-300 text-gray-800 dark:bg-gray-700 dark:text-gray-300;
   }
 
   /* ==============================================
@@ -987,6 +1020,83 @@ div:has(> img[style*="position:absolute"]) {
 }
 :is(.dark) .bg-critical-subtle {
   background-color: rgba(249, 115, 22, 0.15);
+}
+
+.bg-hero-gradient {
+  background: linear-gradient(135deg, var(--theme-hero-gradient-start) 0%, var(--theme-hero-gradient-end) 100%);
+}
+
+/* Pricing page: plan cards share rows so names, prices and buttons line up across cards */
+.plan-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(16rem, 1fr);
+  gap: 1.5rem;
+  overflow-x: auto;
+  padding-top: 1rem;
+}
+.plan-card {
+  position: relative;
+  display: grid;
+  grid-row: 1 / span 6;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+.plan-card-head {
+  display: grid;
+  grid-row: span 5;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+
+/* A highlighted plan: an outline and a ribbon on its top edge, in its color or the site's button color */
+.plan-card-highlight {
+  border-color: var(--plan-color, var(--theme-btn-primary-bg));
+  box-shadow: 0 0 0 2px var(--plan-color, var(--theme-btn-primary-bg));
+  padding-top: 1.25rem;
+}
+.plan-ribbon {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 0.25rem 0.875rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background-color: var(--plan-color, var(--theme-btn-primary-bg));
+  color: var(--plan-on-color, var(--theme-btn-primary-text));
+  /* A ring in the card's own color keeps the ribbon apart from the colored head below it */
+  box-shadow: 0 0 0 4px var(--theme-bg-secondary);
+}
+
+/* A plan shown in the colors the super admin picked; the --plan-* properties are set on the card */
+.plan-accent {
+  background: linear-gradient(160deg, var(--plan-color) 0%, color-mix(in srgb, var(--plan-color) 78%, #000000) 100%);
+  color: var(--plan-on-color);
+}
+.plan-cta-accent {
+  background-color: var(--plan-button, #ffffff);
+  color: var(--plan-button-text, color-mix(in srgb, var(--plan-color) 55%, #000000));
+}
+.plan-cta-accent:hover {
+  filter: brightness(0.95);
+}
+.plan-accent-pill {
+  background-color: color-mix(in srgb, var(--plan-on-color) 18%, transparent);
+  color: var(--plan-on-color);
+}
+.plan-color-dot {
+  background-color: var(--plan-color);
+}
+
+/* The selected option of a segmented switch, such as Monthly and Annual */
+.segmented-active {
+  background-color: var(--theme-btn-primary-bg);
+  color: var(--theme-btn-primary-text);
 }
 
 /* Step-type semantic classes for flow editor nodes */
@@ -1388,6 +1498,28 @@ div:has(> img[style*="position:absolute"]) {
 .tab-inactive {
   @apply border-transparent;
   color: var(--theme-text-tertiary);
+}
+
+.subnav-heading {
+  @apply px-3 text-xs font-semibold uppercase tracking-wide;
+  color: var(--theme-text-tertiary);
+}
+
+.subnav-item {
+  @apply block w-full rounded-md px-3 py-1.5 text-left text-sm transition-colors;
+  color: var(--theme-text-secondary);
+}
+
+.subnav-item:hover {
+  background-color: var(--theme-bg-surface);
+  color: var(--theme-text-primary);
+}
+
+.subnav-item-active,
+.subnav-item-active:hover {
+  @apply font-medium;
+  background-color: var(--theme-bg-surface);
+  color: var(--theme-primary);
 }
 
 .tab-inactive:hover {
@@ -1959,4 +2091,130 @@ div:has(> img[style*="position:absolute"]) {
 }
 .studio-datepicker-theme .react-datepicker__time-container .react-datepicker__time {
   background-color: var(--theme-bg-secondary);
+}
+
+/* A public page's markdown: one readable column */
+.page-letter {
+  max-width: 50rem;
+}
+.page-letter-narrow {
+  max-width: 42.5rem;
+}
+.page-letter-wide {
+  max-width: 64rem;
+}
+
+.page-letter-full {
+  max-width: none;
+}
+.page-letter mark {
+  background-color: #fde047;
+  color: #111827;
+  padding: 0 0.15em;
+  border-radius: 0.15em;
+}
+.page-letter .page-button-row {
+  text-align: center;
+  margin: 2.5rem 0;
+}
+.page-letter a.page-button,
+.page-letter a.page-button:hover {
+  color: var(--theme-btn-primary-text);
+}
+.page-letter blockquote p::before,
+.page-letter blockquote p::after {
+  content: none;
+}
+.page-letter .page-button {
+  display: inline-block;
+  padding: 1rem 2.5rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-decoration: none;
+  border-radius: 0.5rem;
+}
+.page-letter blockquote {
+  border-left-width: 4px;
+  border-left-color: var(--theme-btn-primary-bg);
+  background-color: var(--theme-bg-surface, transparent);
+  padding: 1rem 1.5rem;
+  border-radius: 0 0.5rem 0.5rem 0;
+  font-style: normal;
+}
+.page-letter h1 {
+  text-align: center;
+  font-size: 2.75rem;
+  line-height: 1.15;
+}
+.page-hero-subtext p {
+  margin: 0 0 0.75rem;
+}
+.page-hero-subtext p:last-child {
+  margin-bottom: 0;
+}
+.page-hero-subtext a:not(.page-button) {
+  text-decoration: underline;
+}
+.page-hero-subtext mark {
+  background-color: #fde047;
+  color: #111827;
+  padding: 0 0.15em;
+  border-radius: 0.15em;
+}
+.page-hero-subtext .page-button-row {
+  margin: 1.5rem 0 0;
+}
+.page-hero-subtext .page-button {
+  display: inline-block;
+  padding: 0.75rem 2rem;
+  font-weight: 700;
+  border-radius: 0.5rem;
+}
+
+/* Setup checklist panel: brand header, progress bar and edge tab */
+.setup-dock {
+  box-shadow: 0 24px 48px -12px rgb(0 0 0 / 0.25), 0 0 0 1px rgb(0 0 0 / 0.06);
+}
+.setup-dock-header {
+  background: linear-gradient(135deg, var(--theme-primary), color-mix(in srgb, var(--theme-primary) 65%, #000));
+  color: #fff;
+}
+.setup-dock-track {
+  background-color: rgb(255 255 255 / 0.25);
+}
+.setup-dock-fill {
+  width: var(--setup-dock-progress, 0%);
+  background-color: #fff;
+  transition: width 400ms ease-out;
+}
+.setup-dock-step-open {
+  background-color: color-mix(in srgb, var(--theme-primary) 7%, transparent);
+}
+.setup-dock-number {
+  border: 2px solid color-mix(in srgb, var(--theme-primary) 55%, transparent);
+  color: var(--theme-primary);
+}
+.setup-dock-action {
+  background-color: var(--theme-primary);
+  color: #fff;
+}
+.setup-dock-action:hover {
+  background-color: color-mix(in srgb, var(--theme-primary) 85%, #000);
+}
+.setup-dock-tab {
+  background: linear-gradient(180deg, var(--theme-primary), color-mix(in srgb, var(--theme-primary) 65%, #000));
+  color: #fff;
+  box-shadow: -6px 0 18px -6px rgb(0 0 0 / 0.3);
+}
+
+/* The page narrows beside the setup panel instead of sitting under it */
+@media (min-width: 768px) {
+  body.setup-dock-tab main {
+    padding-right: 2.75rem;
+  }
+}
+@media (min-width: 1024px) {
+  body.setup-dock-open main {
+    padding-right: 25.5rem;
+  }
 }

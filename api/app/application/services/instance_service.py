@@ -51,6 +51,7 @@ from app.domain.queue.repository import QueuedJobRepository
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from app.application.services.quota_service import QuotaService
     from app.application.services.audit_service import AuditService
     from app.application.services.instance_notifier import InstanceNotifier
 
@@ -82,7 +83,9 @@ class InstanceService:
         audit_service: Optional["AuditService"] = None,
         notifier: Optional["InstanceNotifier"] = None,
         iteration_execution_repository: Optional[IterationExecutionRepository] = None,
+        quota_service: Optional["QuotaService"] = None,
     ):
+        self.quota_service = quota_service
         self.instance_repository = instance_repository
         self.workflow_repository = workflow_repository
         self.organization_repository = organization_repository
@@ -112,6 +115,7 @@ class InstanceService:
             provider_repository=provider_repository,
             credential_repository=credential_repository,
             step_execution_repository=step_execution_repository,
+            quota_service=quota_service,
         )
 
         self._job = JobService(
@@ -271,6 +275,8 @@ class InstanceService:
         )
 
         instance.start()
+        if self.quota_service is not None:
+            await self.quota_service.reserve_execution(instance.organization_id, instance.id)
         # Capture events before update - repository returns a fresh object.
         events = instance.clear_events()
         instance = await self.instance_repository.update(instance)

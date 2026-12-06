@@ -5,6 +5,8 @@ from .base_entity import AggregateRoot, Entity
 
 from .exceptions import (
     AuthorizationError,
+    BillingAccessLockedError,
+    BillingProviderError,
     BusinessRuleViolation,
     ConfigurationError,
     ConcurrencyError,
@@ -14,6 +16,7 @@ from .exceptions import (
     EntityNotFoundError,
     InvariantViolation,
     InvalidStateTransition,
+    QuotaExceededError,
     RepositoryError,
     ValidationError,
 )
@@ -145,6 +148,8 @@ __all__ = [
     "StepCreatedEvent",
     "StepUpdatedEvent",
     "AuthorizationError",
+    "BillingAccessLockedError",
+    "BillingProviderError",
     "BusinessRuleViolation",
     "ConfigurationError",
     "ConcurrencyError",
@@ -154,6 +159,7 @@ __all__ = [
     "EntityNotFoundError",
     "InvariantViolation",
     "InvalidStateTransition",
+    "QuotaExceededError",
     "RepositoryError",
     "ValidationError",
     "ActivationMethod",

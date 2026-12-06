@@ -7,9 +7,10 @@ importers work unchanged.
 """
 
 import uuid
-from typing import Any, BinaryIO, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, BinaryIO, Dict, List, Optional, Tuple
 from pathlib import Path
 
+from app.domain.billing.models import QuotaName
 from app.application.interfaces.event_bus import EventBus
 from app.domain.org_file.models import (
     OrgFile,
@@ -27,6 +28,10 @@ from .resource_service import ResourceService
 from .resource_upload_service import ResourceUploadService
 
 
+if TYPE_CHECKING:
+    from app.application.services.quota_service import QuotaService
+
+
 class OrgFileService:
     """Facade that preserves the original public API for this service."""
 
@@ -37,7 +42,9 @@ class OrgFileService:
         workflow_repository: WorkflowRepository,
         event_bus: EventBus,
         step_execution_repository: Optional[StepExecutionRepository] = None,
+        quota_service: Optional["QuotaService"] = None,
     ):
+        self._quota_service = quota_service
         self._resource_service = ResourceService(
             resource_repository=resource_repository,
             instance_repository=instance_repository,
@@ -49,6 +56,12 @@ class OrgFileService:
             resource_repository=resource_repository,
             event_bus=event_bus,
         )
+
+    async def _check_storage(self, organization_id: uuid.UUID, file_size: int) -> None:
+        if self._quota_service is not None:
+            await self._quota_service.check(
+                organization_id, QuotaName.STORAGE_MB, additional=file_size
+            )
 
     # -- Resource CRUD / query operations --
 
@@ -169,6 +182,10 @@ class OrgFileService:
         file_extension: str,
         display_name: Optional[str] = None,
     ) -> OrgFile:
+        if self._quota_service is not None:
+            current = await self._resource_service.get_resource(resource_id)
+            if current is not None and file_size > current.file_size:
+                await self._check_storage(current.organization_id, file_size - current.file_size)
         return await self._upload_service.replace_resource(
             resource_id=resource_id,
             file_content=file_content,
@@ -187,6 +204,7 @@ class OrgFileService:
         file_extension: str,
         display_name: str,
     ) -> OrgFile:
+        await self._check_storage(organization_id, file_size)
         return await self._upload_service.upload_file(
             organization_id=organization_id,
             file_content=file_content,
@@ -210,6 +228,7 @@ class OrgFileService:
         instance_step_id: Optional[uuid.UUID] = None,
         caller_thumbnail_content: Optional[BinaryIO] = None,
     ) -> OrgFile:
+        await self._check_storage(organization_id, file_size)
         return await self._upload_service.upload_file_to_step(
             instance_id=instance_id,
             step_key=step_key,

@@ -28,13 +28,21 @@ ALTER TABLE notifications FORCE ROW LEVEL SECURITY;
 ALTER TABLE notification_channels FORCE ROW LEVEL SECURITY;
 ALTER TABLE org_files FORCE ROW LEVEL SECURITY;
 ALTER TABLE organization_secrets FORCE ROW LEVEL SECURITY;
+ALTER TABLE subscriptions FORCE ROW LEVEL SECURITY;
+ALTER TABLE organization_quotas FORCE ROW LEVEL SECURITY;
+ALTER TABLE organization_quota_overrides FORCE ROW LEVEL SECURITY;
+ALTER TABLE usage_records FORCE ROW LEVEL SECURITY;
+ALTER TABLE billing_transactions FORCE ROW LEVEL SECURITY;
+ALTER TABLE run_credits FORCE ROW LEVEL SECURITY;
 ALTER TABLE workflow_versions FORCE ROW LEVEL SECURITY;
 ALTER TABLE prompts FORCE ROW LEVEL SECURITY;
 
 -- Coverage enumeration (kept in sync with models.py organization_id columns):
 -- ENABLE+FORCE: users, workflows, instances, provider_credentials, queues,
 --   queued_jobs, notifications, notification_channels, org_files,
---   organization_secrets, workflow_versions, prompts.
+--   organization_secrets, workflow_versions, prompts, subscriptions,
+--   organization_quotas, organization_quota_overrides, usage_records,
+--   billing_transactions, run_credits.
 -- ENABLE only: audit_events (writes must land from any posture; visibility
 --   policies scope reads).
 -- No organization_id, deliberately uncovered: organizations, providers,
@@ -42,6 +50,9 @@ ALTER TABLE prompts FORCE ROW LEVEL SECURITY;
 --   worker_join_tokens, worker_enrollments, worker_enrollment_requests,
 --   site_content,
 --   marketplace_catalogs, oauth_states, system_settings, documentation,
+--   billing_settings, billing_plans, provider_events (deployment-wide; the super-admin writes
+--   them under service posture and tenants read plans through the public
+--   projection),
 --   step_executions/iteration_executions (instance-scoped; reached only
 --   through RLS-guarded instances).
 

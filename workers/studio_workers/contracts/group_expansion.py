@@ -208,10 +208,7 @@ def _apply_auto_duration(
             for e in image_elements:
                 if e.get("duration") == -1 or e.get("duration") is None:
                     e["duration"] = per_image
-            logger.debug(
-                f"Auto-duration: {audio_duration:.2f}s / "
-                f"{len(image_elements)} images = {per_image:.3f}s each"
-            )
+            logger.debug("Auto-duration set on %d images from the narration length", len(image_elements))
     elif needs_auto and not audio_elements:
         for e in image_elements:
             if e.get("duration") == -1 or e.get("duration") is None:

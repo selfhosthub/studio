@@ -14,9 +14,29 @@ export interface LoginResponse {
 }
 
 export interface RegisterResponse {
+  access_token?: string;
+  refresh_token?: string;
+  token_type?: string;
+  checkout_url?: string;
+  verification_required?: 'true';
+}
+
+export interface SessionTokens {
   access_token: string;
   refresh_token: string;
   token_type: string;
+  checkout_url?: string;
+}
+
+/** An auth request that failed, carrying the API's error code when it sent one. */
+export class AuthRequestError extends Error {
+  code?: string;
+
+  constructor(message: string, code?: string) {
+    super(message);
+    this.name = 'AuthRequestError';
+    this.code = code;
+  }
 }
 
 export interface RefreshResponse {
@@ -165,8 +185,8 @@ export async function login(
     if (!response.ok) {
       const contentType = response.headers.get('content-type') ?? '';
       if (contentType.includes('application/json')) {
-        const error: ApiError = await response.json();
-        throw new Error(formatErrorDetail(error.detail) ?? 'Login failed');
+        const error: ApiError & { code?: string } = await response.json();
+        throw new AuthRequestError(formatErrorDetail(error.detail) ?? 'Login failed', error.code);
       }
       throw new Error(`Login failed (HTTP ${response.status})`);
     }
@@ -185,7 +205,9 @@ export async function register(
   lastName: string,
   email: string,
   password: string,
-  planSlug?: string
+  planSlug?: string,
+  annual = false,
+  turnstileToken?: string
 ): Promise<RegisterResponse> {
   const response = await fetch(`${getApiUrl()}${API_VERSION}/auth/register`, {
     method: 'POST',
@@ -198,6 +220,8 @@ export async function register(
       email,
       password,
       plan_slug: planSlug || undefined,
+      annual: annual || undefined,
+      turnstile_token: turnstileToken || undefined,
     }),
   });
 
@@ -212,6 +236,39 @@ export async function register(
 
   return response.json();
 }
+
+// Posts JSON to a public auth endpoint and returns its JSON, or throws with the API's message.
+async function postAuth<T>(path: string, body: unknown, fallback: string): Promise<T> {
+  const response = await fetch(`${getApiUrl()}${API_VERSION}/auth/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const contentType = response.headers.get('content-type') ?? '';
+    if (contentType.includes('application/json')) {
+      const error: ApiError & { code?: string } = await response.json();
+      throw new AuthRequestError(formatErrorDetail(error.detail) ?? fallback, error.code);
+    }
+    throw new AuthRequestError(`${fallback} (HTTP ${response.status})`);
+  }
+  return response.json();
+}
+
+export const requestPasswordReset = (email: string, turnstileToken?: string) =>
+  postAuth<{ message: string }>('forgot-password', { email, turnstile_token: turnstileToken || undefined }, 'Could not send the email');
+
+export const resetPassword = (token: string, password: string) =>
+  postAuth<{ message: string }>('reset-password', { token, password }, 'Could not change the password');
+
+export const resendVerification = (email: string) =>
+  postAuth<{ message: string }>('resend-verification', { email }, 'Could not send the email');
+
+export const verifyEmail = (token: string) =>
+  postAuth<SessionTokens>('verify-email', { token }, 'Could not confirm the address');
+
+export const acceptInvite = (token: string, password: string) =>
+  postAuth<SessionTokens>('accept-invite', { token, password }, 'Could not set the password');
 
 /**
  * Calls the backend logout endpoint for audit logging, then clears local auth

@@ -23,6 +23,8 @@ export { default as BrandingSettingsForm } from './BrandingSettingsForm';
 // Landing page
 export { default as Features } from './Features';
 export { default as Hero } from './Hero';
+export { PageHero } from './PageHero';
+export { PageMarkdown, PageProse } from './PageMarkdown';
 export { default as Testimonials } from './Testimonials';
 export { default as AdminBrandingBanner } from './AdminBrandingBanner';
 

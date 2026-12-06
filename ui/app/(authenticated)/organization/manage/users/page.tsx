@@ -18,10 +18,12 @@ import {
   getOrganizationMembers,
   removeOrganizationMember,
   createAndInviteUser,
+  resendMemberInvite,
   updateUserAsAdmin,
   resetMemberPassword
 } from "@/shared/api";
 import { useUser } from "@/entities/user";
+import { useRegistrationSettings } from "@/entities/registration";
 import { useToast } from "@/features/toast";
 import { Users } from "lucide-react";
 import { useConfirm } from '@/shared/ui/ConfirmDialog';
@@ -34,6 +36,7 @@ import { useConfirm } from '@/shared/ui/ConfirmDialog';
 export default function OrganizationUsersPage() {
   const router = useRouter();
   const { user } = useUser();
+  const { emailEnabled } = useRegistrationSettings();
   const { toast } = useToast();
   const confirm = useConfirm();
   const orgId = user?.org_id || '';
@@ -151,12 +154,17 @@ export default function OrganizationUsersPage() {
     e.preventDefault();
     setInviteError(null);
 
+    if (!inviteForm.password && !emailEnabled) {
+      setInviteError('Password is required');
+      return;
+    }
     if (inviteForm.password !== inviteForm.confirmPassword) {
       setInviteError('Passwords do not match');
       return;
     }
 
     try {
+      const invited = !inviteForm.password;
       const newUser = await createAndInviteUser(
         orgId,
         inviteForm.email,
@@ -167,7 +175,7 @@ export default function OrganizationUsersPage() {
       setMembers([...members, newUser]);
       setShowInviteModal(false);
       setInviteForm({ email: '', username: '', password: '', confirmPassword: '', role: 'user' });
-      toast({ title: 'User added', variant: 'success' });
+      toast({ title: invited ? `Invite sent to ${newUser.email}` : 'User added', variant: 'success' });
     } catch (err: unknown) {
       setInviteError(err instanceof Error ? err.message : 'Failed to add user');
     }
@@ -184,6 +192,16 @@ export default function OrganizationUsersPage() {
       is_active: member.is_active !== false,
     });
     setEditError(null);
+  };
+
+  // Mails a fresh invite link to a member who has not chosen a password.
+  const handleResendInvite = async (member: { id: string; email?: string }) => {
+    try {
+      const { message } = await resendMemberInvite(orgId, member.id);
+      toast({ title: message, variant: 'success' });
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : 'Could not send the invite', variant: 'destructive' });
+    }
   };
 
   const handleResetPasswordClick = (member: any) => {
@@ -285,12 +303,15 @@ export default function OrganizationUsersPage() {
       sortValue: (member) => member.is_active !== false,
       priority: 'primary',
       cellClassName: 'md:whitespace-nowrap',
-      render: (member) => (
-        <StatusBadge
-          status={member.is_active !== false ? 'active' : 'inactive'}
-          variant={member.is_active !== false ? 'success' : 'default'}
-        />
-      ),
+      render: (member) =>
+        member.invite_pending ? (
+          <StatusBadge status="invite_pending" variant="warning" title="Invited by email; no password chosen yet" />
+        ) : (
+          <StatusBadge
+            status={member.is_active !== false ? 'active' : 'inactive'}
+            variant={member.is_active !== false ? 'success' : 'default'}
+          />
+        ),
     },
     {
       key: 'actions',
@@ -303,6 +324,11 @@ export default function OrganizationUsersPage() {
           <ActionButton variant="change" onClick={() => handleEditClick(member)}>
             Edit
           </ActionButton>
+          {member.invite_pending && (
+            <ActionButton variant="secondary" onClick={() => void handleResendInvite(member)}>
+              Resend invite
+            </ActionButton>
+          )}
           {member.id !== user?.id && (isSuperAdmin || member.role === 'user') && (
             <ActionButton
               variant="warning"
@@ -406,19 +432,20 @@ export default function OrganizationUsersPage() {
             <input
               id="create-user-password"
               type="password"
-              required
+              required={!emailEnabled}
               minLength={8}
               value={inviteForm.password}
               onChange={(e) => updateInviteForm({ password: e.target.value })}
               className="form-input w-full"
             />
+            {emailEnabled && <p className="form-helper">Leave empty to email an invite to choose one.</p>}
           </div>
           <div>
             <label htmlFor="create-user-confirm-password" className="block text-sm font-medium text-secondary mb-1">Confirm Password</label>
             <input
               id="create-user-confirm-password"
               type="password"
-              required
+              required={!emailEnabled || Boolean(inviteForm.password)}
               minLength={8}
               value={inviteForm.confirmPassword}
               onChange={(e) => updateInviteForm({ confirmPassword: e.target.value })}

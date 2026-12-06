@@ -29,7 +29,8 @@ class OrganizationUpdate(BaseModel):
 class UserCreate(BaseModel):
     username: str = Field(..., min_length=3, max_length=255)
     email: EmailStr
-    password: str = Field(..., min_length=8)
+    # Empty while email is on mails an invite to choose a password instead
+    password: Optional[str] = Field(None, min_length=8)
     role: Role = Role.USER
     first_name: Optional[str] = Field(None, max_length=255)
     last_name: Optional[str] = Field(None, max_length=255)
@@ -71,3 +72,5 @@ class UserResponse(BaseModel):
     is_active: bool
     created_at: Any = None
     updated_at: Any = None
+    # An invite was emailed and its password link is still unused
+    invite_pending: bool = False

@@ -6,6 +6,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useUser } from '@/entities/user';
+import { resendVerification } from '@/shared/api';
 import { useRegistrationSettings } from '@/entities/registration';
 import { Navbar } from '@/widgets/layout';
 
@@ -13,8 +14,12 @@ export default function Login() {
   const [usernameOrEmail, setUsernameOrEmail] = useState('');
   const [password, setPassword] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
-  const { login, isLoading, error, status, mustChangePassword } = useUser();
-  const { allowRegistration } = useRegistrationSettings();
+  const { login, isLoading, error, errorCode, status, mustChangePassword } = useUser();
+  const { allowRegistration, emailEnabled } = useRegistrationSettings();
+  const [resent, setResent] = useState(false);
+  const [resendError, setResendError] = useState<string | null>(null);
+  const unverified = errorCode === 'EMAIL_NOT_VERIFIED';
+  const canResend = unverified && usernameOrEmail.includes('@');
   const router = useRouter();
 
   // Redirect already-authenticated users; a must-change user goes to the
@@ -48,7 +53,18 @@ export default function Login() {
       }
     }
 
+    setResent(false);
     await login(usernameOrEmail, password);
+  };
+
+  // Mails a fresh confirmation link to the address typed above.
+  const resend = async () => {
+    try {
+      await resendVerification(usernameOrEmail.trim());
+      setResent(true);
+    } catch (err) {
+      setResendError(err instanceof Error ? err.message : 'Could not send the email.');
+    }
   };
 
   return (
@@ -62,7 +78,23 @@ export default function Login() {
 
           {(error || validationError) && (
             <div className="mb-6 alert alert-error alert-error-text">
-              {error || validationError}
+              {validationError || error}
+              {!validationError && canResend && (
+                <div className="mt-2">
+                  {resendError ? (
+                    resendError
+                  ) : resent ? (
+                    'If that account is waiting for confirmation, a new link is on its way.'
+                  ) : (
+                    <button type="button" className="link font-semibold" onClick={resend}>
+                      Send the link again
+                    </button>
+                  )}
+                </div>
+              )}
+              {!validationError && unverified && !canResend && (
+                <div className="mt-2">Sign in with your email address to have the link sent again.</div>
+              )}
             </div>
           )}
 
@@ -82,9 +114,16 @@ export default function Login() {
             </div>
 
             <div className="mb-6">
-              <label htmlFor="password" className="form-label">
-                Password
-              </label>
+              <div className="flex items-baseline justify-between">
+                <label htmlFor="password" className="form-label">
+                  Password
+                </label>
+                {emailEnabled && (
+                  <Link href="/forgot-password" className="link text-sm">
+                    Forgot password?
+                  </Link>
+                )}
+              </div>
               <input
                 id="password"
                 type="password"

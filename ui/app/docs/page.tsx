@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Navbar, Footer, PageVisibilityGuard } from '@/widgets/layout';
+import { Navbar, Footer, PageHero, PageVisibilityGuard } from '@/widgets/layout';
 import { Book, Settings, Server, Box, ArrowRight } from 'lucide-react';
 import { useUser } from '@/entities/user';
 import { getPublicDocsCatalog, getProviderDocsList, apiRequest, type DocsManifest, type ProviderDocInfo } from '@/shared/api';
@@ -105,19 +105,9 @@ export default function DocsPage() {
         <Navbar />
 
         {/* Hero Section */}
-        <section className="bg-gradient-to-r from-blue-600 to-indigo-700 text-white py-16"> {/* css-check-ignore: no semantic token */}
-          <div className="container mx-auto px-4">
-            <div className="max-w-4xl mx-auto text-center">
-              <h1 className="text-4xl font-bold mb-4">Documentation</h1>
-              <p className="text-xl text-blue-100"> {/* css-check-ignore: gradient header */}
-                Learn how to use the platform effectively
-              </p>
-              <div className="mt-4 inline-flex items-center px-3 py-1 rounded-full bg-card/20 text-sm">
-                v{displayManifest.version}
-              </div>
-            </div>
-          </div>
-        </section>
+        <PageHero headline="Documentation" subtext="Learn how to use the platform effectively">
+          <span className="inline-flex items-center rounded-full bg-card/20 px-3 py-1 text-sm">v{displayManifest.version}</span>
+        </PageHero>
 
         {/* Documentation Cards */}
         <section className="py-16">

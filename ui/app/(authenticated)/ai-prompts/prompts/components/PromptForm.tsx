@@ -172,12 +172,7 @@ function assemblePreview(
   const messages: AssembledMessage[] = [];
 
   for (const chunk of sorted) {
-    if (chunk.variable) {
-      const value = variableValues[chunk.variable] || "";
-      if (!value) continue;
-    }
-
-    let text = chunk.text.replace(
+    const text = chunk.text.replace(
       new RegExp(VARIABLE_REF_RE.source, "g"),
       (match, varName) => variableValues[varName] ?? match,
     );
@@ -706,11 +701,7 @@ export default function PromptForm({
                   </div>
                 </div>
 
-                {/* Required checkbox - flipping this on makes the variable a
-                    required form field at run time AND causes Prompt.assemble()
-                    on the API to raise if the value is empty. Defaults to off
-                    so existing optional-variable semantics (chunk drops when
-                    empty) are preserved. */}
+                {/* Required: a required run-form field, and Prompt.assemble() raises when empty. */}
                 <div className="mt-2 flex items-center gap-2">
                   <input
                     id={`prompt-var-required-${v.name}`}
@@ -810,7 +801,7 @@ export default function PromptForm({
                         }
                         className="form-select text-sm flex-1"
                       >
-                        <option value="">(empty, so this message is left out)</option>
+                        <option value="">(empty)</option>
                         {v.options.map((opt) => (
                           <option key={opt} value={opt}>
                             {opt}
@@ -829,7 +820,7 @@ export default function PromptForm({
                           }))
                         }
                         className="form-input text-sm flex-1"
-                        placeholder="(empty, so this message is left out)"
+                        placeholder="(empty)"
                       />
                     )}
                   </div>

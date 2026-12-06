@@ -12,6 +12,7 @@ import { usePreferences } from '@/entities/preferences';
 import { useMaintenance } from '@/features/maintenance';
 import { useNotificationSocket } from '@/features/notifications';
 import { EntitlementTokenBanner } from '@/features/entitlement';
+import { BillingAccountProvider, BillingAccessGuard, BillingStatusBanner } from '@/features/billing';
 import { CatalogStatusProvider } from '@/features/marketplace';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -71,14 +72,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <MaintenanceBanner warningUntil={warningUntil} reason={reason} />
         )}
 
-        {/* Entitlement token nudge for super-admins */}
-        <EntitlementTokenBanner />
+        <BillingAccountProvider>
+          {/* Entitlement token nudge for super-admins */}
+          <EntitlementTokenBanner />
 
-        <CatalogStatusProvider>
-          <div className="px-2 py-2">
-            {children}
-          </div>
-        </CatalogStatusProvider>
+          {/* Billing grace and quota warnings for admins */}
+          <BillingStatusBanner />
+
+          <BillingAccessGuard>
+            <CatalogStatusProvider>
+              <div className="px-2 py-2">
+                {children}
+              </div>
+            </CatalogStatusProvider>
+          </BillingAccessGuard>
+        </BillingAccountProvider>
       </main>
 
       <div className={`transition-all duration-300 ${

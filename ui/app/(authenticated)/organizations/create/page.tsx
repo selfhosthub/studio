@@ -5,6 +5,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createOrganization, createAndInviteUser } from "@/shared/api";
+import { useRegistrationSettings } from "@/entities/registration";
 import { useUser } from "@/entities/user";
 import { useRoleAccess } from "@/features/roles";
 import { useToast } from "@/features/toast";
@@ -14,19 +15,20 @@ const USERNAME_MIN_LENGTH = 3;
 const PASSWORD_MIN_LENGTH = 8;
 
 /** First admin field rule the form breaks, or null when the admin fields are valid. */
-function adminFieldError(admin: { email: string; username: string; password: string }): string | null {
+function adminFieldError(admin: { email: string; username: string; password: string }, emailEnabled = false): string | null {
   if (!admin.email.trim()) return 'Admin email is required';
   if (!admin.username.trim()) return 'Admin username is required';
   if (admin.username.length < USERNAME_MIN_LENGTH) return `Admin username must be at least ${USERNAME_MIN_LENGTH} characters`;
   if (!new RegExp(`^${USERNAME_PATTERN}$`).test(admin.username)) {
     return 'Admin username may contain only letters, numbers, hyphens and underscores';
   }
-  if (!admin.password.trim()) return 'Admin password is required';
+  if (!admin.password.trim()) return emailEnabled ? null : 'Admin password is required';
   if (admin.password.length < PASSWORD_MIN_LENGTH) return `Admin password must be at least ${PASSWORD_MIN_LENGTH} characters`;
   return null;
 }
 
 export default function CreateOrganizationPage() {
+  const { emailEnabled } = useRegistrationSettings();
   // Restrict access to super_admin only
   const { hasAccess, isLoading: authLoading } = useRoleAccess(['super_admin']);
   const router = useRouter();
@@ -80,7 +82,7 @@ export default function CreateOrganizationPage() {
       }
 
       if (createAdminUser) {
-        const adminError = adminFieldError(adminForm);
+        const adminError = adminFieldError(adminForm, emailEnabled);
         if (adminError) throw new Error(adminError);
       }
 
@@ -290,13 +292,13 @@ export default function CreateOrganizationPage() {
 
                 <div>
                   <label htmlFor="admin_password" className="form-label">
-                    Password *
+                    {emailEnabled ? 'Password' : 'Password *'}
                   </label>
                   <input
                     type="password"
                     id="admin_password"
                     name="password"
-                    required={createAdminUser}
+                    required={createAdminUser && !emailEnabled}
                     minLength={PASSWORD_MIN_LENGTH}
                     value={adminForm.password}
                     onChange={handleAdminFieldChange}
@@ -304,7 +306,7 @@ export default function CreateOrganizationPage() {
                     placeholder="Secure password"
                   />
                   <p className="form-helper">
-                    At least 8 characters
+                    {emailEnabled ? 'At least 8 characters. Leave empty to email the admin an invite to choose one.' : 'At least 8 characters'}
                   </p>
                 </div>
 

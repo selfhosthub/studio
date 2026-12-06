@@ -6,7 +6,7 @@ Provider application service.
 import secrets
 import uuid
 from datetime import UTC, datetime
-from typing import List, Optional
+from typing import TYPE_CHECKING, List, Optional
 
 from app.application.dtos.provider_dto import (
     ProviderCreate,
@@ -21,6 +21,7 @@ from app.application.dtos.provider_dto import (
 )
 from app.application.interfaces import EntityNotFoundError, EventBus
 from app.config.settings import settings
+from app.domain.billing.models import QuotaName
 from app.domain.common.exceptions import BusinessRuleViolation, ConfigurationError
 from app.domain.common.value_objects import OperationalStatus, Visibility
 from app.infrastructure.services.package_version_service import slug_is_reserved
@@ -40,6 +41,10 @@ from app.domain.provider.repository import (
 )
 
 
+if TYPE_CHECKING:
+    from app.application.services.quota_service import QuotaService
+
+
 class ProviderService:
     """
     Application service for provider operations.
@@ -53,8 +58,10 @@ class ProviderService:
         credential_repo: ProviderCredentialRepository,
         event_bus: EventBus,
         provider_service_repo: Optional[ProviderServiceRepository] = None,
+        quota_service: Optional["QuotaService"] = None,
     ):
         self.provider_repo = provider_repo
+        self.quota_service = quota_service
         self.credential_repo = credential_repo
         self.event_bus = event_bus
         self.provider_service_repo = provider_service_repo
@@ -212,6 +219,18 @@ class ProviderService:
             return secrets.token_urlsafe(settings.WEBHOOK_TOKEN_LENGTH)
         return None
 
+    async def _check_provider_quota(
+        self, organization_id: uuid.UUID, provider_slug: str
+    ) -> None:
+        """A provider counts once per org; a second credential for it is free."""
+        if self.quota_service is None:
+            return
+        existing = await self.credential_repo.list_by_organization(
+            organization_id, 0, 1, provider_slug=provider_slug, is_active=True
+        )
+        if not existing:
+            await self.quota_service.check(organization_id, QuotaName.PROVIDERS)
+
     async def create_credential(
         self, command: ProviderCredentialCreate
     ) -> ProviderCredentialResponse:
@@ -223,6 +242,8 @@ class ProviderService:
                 entity_id=command.provider_id,
                 code=f"Provider with ID {command.provider_id} not found",
             )
+
+        await self._check_provider_quota(command.organization_id, provider.slug)
 
         credential = ProviderCredential(
             provider_slug=provider.slug,
@@ -309,6 +330,8 @@ class ProviderService:
                     merged.pop(key, None)
             credential.credentials = merged
         if command.is_active is not None:
+            if command.is_active and not credential.is_active:
+                await self._check_provider_quota(credential.organization_id, credential.provider_slug)
             credential.is_active = command.is_active
         if command.expires_at is not None:
             credential.expires_at = command.expires_at

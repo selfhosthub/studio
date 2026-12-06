@@ -5,8 +5,13 @@
 import { MarkdownEditor } from '@/shared/ui/MarkdownEditor';
 import { MediaPicker } from '@/features/files';
 import { useSiteSettings } from './hooks/useSiteSettings';
-import { SITE_TABS } from './types';
+import { PageShownField } from './components/PageShownField';
+import { SiteSectionNav } from './components/SiteSectionNav';
+import { PagesTab } from './components/PagesTab';
+import { MARKDOWN_EXTRAS_HELP, heroLinkOptions } from './pages';
 import type { PageVisibility } from './types';
+
+const DEFAULT_LINK = 'default';
 
 const AVAILABLE_ICONS = [
   { value: 'workflow', label: 'Workflow' },
@@ -59,31 +64,25 @@ export default function SiteSettingsPage() {
         </p>
       </div>
 
-      {/* Tabs */}
-      <div className="card !p-0">
-        <div className="border-b border-primary">
-          <nav
-            className="-mb-px flex space-x-4 sm:space-x-8 overflow-x-auto scrollbar-hide px-6"
-            aria-label="Tabs"
-          >
-            {SITE_TABS.map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => s.setActiveTab(tab.id)}
-                className={`${
-                  s.activeTab === tab.id
-                    ? 'border-info text-info'
-                    : 'border-transparent text-muted hover:text-primary hover:border-primary'
-                } whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex-shrink-0`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </nav>
+      <div className="card !p-0 md:grid md:grid-cols-[13rem_1fr]">
+        <div className="border-b border-primary p-4 md:border-b-0 md:border-r">
+          <SiteSectionNav active={s.activeTab} onSelect={s.setActiveTab} customHome={s.homeSlug ? (s.pages.find((p) => p.slug === s.homeSlug)?.title ?? s.homeSlug) : null} />
         </div>
 
         <div className="p-6">
           {/* Testimonials Tab */}
+          {s.activeTab === 'pages' && (
+            <PagesTab
+              pages={s.pages}
+              setPages={s.setPages}
+              confirmRemove={s.confirmRemove}
+              buttons={s.pageButtons}
+              setButtons={s.setPageButtons}
+              homeSlug={s.homeSlug}
+              setHomeSlug={s.setHomeSlug}
+            />
+          )}
+
           {s.activeTab === 'testimonials' && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
@@ -210,17 +209,16 @@ export default function SiteSettingsPage() {
                   />
                 </div>
                 <div className="md:col-span-2">
-                  <label htmlFor="hero-subtext" className="form-label">Subtext</label>
-                  <textarea
+                  <label htmlFor="hero-subtext" className="form-label">Subtext (Markdown)</label>
+                  <MarkdownEditor
                     id="hero-subtext"
                     value={s.heroConfig.subtext || ''}
-                    onChange={(e) =>
-                      s.setHeroConfig((prev) => ({ ...prev, subtext: e.target.value || null }))
-                    }
-                    rows={3}
-                    className="form-textarea"
+                    onChange={(subtext) => s.setHeroConfig((prev) => ({ ...prev, subtext: subtext || null }))}
+                    rows={4}
+                    pageExtras
                     placeholder="Leave empty to use tagline from branding"
                   />
+                  <p className="form-helper">{MARKDOWN_EXTRAS_HELP}</p>
                 </div>
                 <div>
                   <label htmlFor="hero-cta-text" className="form-label">CTA Button Text</label>
@@ -236,17 +234,21 @@ export default function SiteSettingsPage() {
                   />
                 </div>
                 <div>
-                  <label htmlFor="hero-cta-link" className="form-label">CTA Button Link</label>
+                  <label htmlFor="hero-cta-link" className="form-label">CTA Button Goes To</label>
                   <select
                     id="hero-cta-link"
-                    value={s.heroConfig.cta_link || ''}
-                    onChange={(e) =>
-                      s.setHeroConfig((prev) => ({ ...prev, cta_link: e.target.value || null }))
-                    }
+                    value={s.heroConfig.cta_link === null ? DEFAULT_LINK : s.heroConfig.cta_link}
+                    onChange={(e) => {
+                      const link = e.target.value === DEFAULT_LINK ? null : e.target.value;
+                      s.setHeroConfig((prev) => ({ ...prev, cta_link: link }));
+                    }}
                     className="form-select w-full"
                   >
-                    <option value="">None (hidden)</option>
-                    <option value="/register">Register</option>
+                    <option value={DEFAULT_LINK}>Default (Sign up, or Log in when sign-up is off)</option>
+                    <option value="">No button</option>
+                    {heroLinkOptions(s.pages).map((l) => (
+                      <option key={l.value} value={l.value}>{l.label}</option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -434,6 +436,12 @@ export default function SiteSettingsPage() {
                   Write your Terms of Service in Markdown. The public page and its links stay hidden until this has content.
                 </p>
               </div>
+              <PageShownField
+                id="terms"
+                href="/terms"
+                shown={s.pageVisibility.terms}
+                onChange={(v) => s.setPageVisibility((prev) => ({ ...prev, terms: v }))}
+              />
               <div>
                 <label htmlFor="terms-last-updated" className="form-label">Last Updated Date</label>
                 <input
@@ -466,6 +474,12 @@ export default function SiteSettingsPage() {
                   Write your Privacy Policy in Markdown. The public page and its links stay hidden until this has content.
                 </p>
               </div>
+              <PageShownField
+                id="privacy"
+                href="/privacy"
+                shown={s.pageVisibility.privacy}
+                onChange={(v) => s.setPageVisibility((prev) => ({ ...prev, privacy: v }))}
+              />
               <div>
                 <label htmlFor="privacy-last-updated" className="form-label">Last Updated Date</label>
                 <input
@@ -498,6 +512,12 @@ export default function SiteSettingsPage() {
                   Set the contact information displayed on the Contact page. Leave fields empty to hide them.
                 </p>
               </div>
+              <PageShownField
+                id="contact"
+                href="/contact"
+                shown={s.pageVisibility.contact}
+                onChange={(v) => s.setPageVisibility((prev) => ({ ...prev, contact: v }))}
+              />
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
                   <label htmlFor="contact-email" className="form-label">Email Address</label>
@@ -545,6 +565,12 @@ export default function SiteSettingsPage() {
                   Edit the story section displayed on the About page.
                 </p>
               </div>
+              <PageShownField
+                id="about"
+                href="/about"
+                shown={s.pageVisibility.about}
+                onChange={(v) => s.setPageVisibility((prev) => ({ ...prev, about: v }))}
+              />
               <div>
                 <label htmlFor="about-title" className="form-label">Title</label>
                 <input
@@ -569,86 +595,51 @@ export default function SiteSettingsPage() {
               </div>
               <div>
                 <label htmlFor="about-story" className="form-label">Story Content</label>
-                <textarea
+                <MarkdownEditor
                   id="about-story"
                   value={s.aboutStory}
-                  onChange={(e) => s.setAboutStory(e.target.value)}
-                  rows={10}
-                  className="form-textarea"
+                  onChange={s.setAboutStory}
+                  rows={12}
+                  pageExtras
                   placeholder="Tell your company's story..."
                 />
               </div>
             </div>
           )}
 
-          {/* Visibility Tab */}
-          {s.activeTab === 'visibility' && (
+          {s.activeTab === 'support' && (
             <div className="space-y-6">
               <div>
-                <h3 className="section-title">Page Visibility</h3>
+                <h3 className="section-title">Support</h3>
                 <p className="mt-1 text-sm text-muted">
-                  Control which public pages are visible on the site. Disabled pages will show a 404 error.
+                  The support page links to your documentation and contact page. Add anything else your customers should know, such as hours or how to reach you fastest.
                 </p>
               </div>
-
-              <div className="space-y-4">
-                {[
-                  { key: 'about', label: 'About', description: 'Company information and team page' },
-                  { key: 'compliance', label: 'Compliance', description: 'Compliance disclosures (SMS consent, etc.)' },
-                  { key: 'contact', label: 'Contact', description: 'Contact form and information' },
-                  { key: 'docs', label: 'Documentation', description: 'Product documentation' },
-                  { key: 'privacy', label: 'Privacy Policy', description: 'Privacy policy page' },
-                  { key: 'support', label: 'Support', description: 'Support and help resources' },
-                  { key: 'terms', label: 'Terms of Service', description: 'Terms of service page' },
-                ].map(({ key, label, description }) => (
-                  <div
-                    key={key}
-                    className="card-section flex items-center justify-between"
-                  >
-                    <div>
-                      <h4 className="text-sm font-medium text-primary">{label}</h4>
-                      <p className="text-sm text-muted">{description}</p>
-                    </div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={s.pageVisibility[key as keyof PageVisibility]}
-                        onChange={(e) =>
-                          s.setPageVisibility((prev) => ({
-                            ...prev,
-                            [key]: e.target.checked,
-                          }))
-                        }
-                        className="sr-only peer"
-                      />
-                      <div className="toggle-switch"></div>
-                    </label>
-                  </div>
-                ))}
+              <PageShownField
+                id="support"
+                href="/support"
+                shown={s.pageVisibility.support}
+                onChange={(v) => s.setPageVisibility((prev) => ({ ...prev, support: v }))}
+              />
+              <div>
+                <label htmlFor="support-body" className="form-label">Support page text</label>
+                <MarkdownEditor id="support-body" value={s.supportBody} onChange={s.setSupportBody} rows={10} pageExtras />
               </div>
+            </div>
+          )}
 
-              {/* Registration Toggle */}
-              <div className="mt-6 pt-6 border-t border-primary">
-                <h3 className="section-title mb-1">Registration</h3>
-                <p className="text-sm text-muted mb-4">
-                  Control whether new users can register accounts on this platform.
-                </p>
-                <div className="card-section flex items-center justify-between">
-                  <div>
-                    <h4 className="text-sm font-medium text-primary">Allow New Registrations</h4>
-                    <p className="text-sm text-muted">When disabled, the Sign Up button and registration page are hidden</p>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={s.allowRegistration}
-                      onChange={(e) => s.setAllowRegistration(e.target.checked)}
-                      className="sr-only peer"
-                    />
-                    <div className="toggle-switch"></div>
-                  </label>
-                </div>
+          {s.activeTab === 'docs' && (
+            <div className="space-y-6">
+              <div>
+                <h3 className="section-title">Documentation</h3>
+                <p className="mt-1 text-sm text-muted">The documentation comes with Studio and updates with each release.</p>
               </div>
+              <PageShownField
+                id="docs"
+                href="/docs"
+                shown={s.pageVisibility.docs}
+                onChange={(v) => s.setPageVisibility((prev) => ({ ...prev, docs: v }))}
+              />
             </div>
           )}
 
@@ -820,6 +811,12 @@ export default function SiteSettingsPage() {
                   Toggle each disclosure on or off and customize the content as needed.
                 </p>
               </div>
+              <PageShownField
+                id="compliance"
+                href="/compliance"
+                shown={s.pageVisibility.compliance}
+                onChange={(v) => s.setPageVisibility((prev) => ({ ...prev, compliance: v }))}
+              />
 
               {s.disclosures.map((disclosure, index) => (
                 <div key={disclosure.key} className="card-section space-y-4">

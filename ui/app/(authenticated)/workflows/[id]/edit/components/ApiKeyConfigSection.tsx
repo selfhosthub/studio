@@ -3,6 +3,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Copy, Check, Eye, EyeOff, RefreshCw } from 'lucide-react';
 import { AlertTriangle } from 'lucide-react';
 import { generateWorkflowApiKey, regenerateWorkflowApiKey, clearWorkflowApiKey, recallWorkflowApiKey, setWorkflowTriggerSecret, getWorkflowFormSchema } from '@/shared/api';
@@ -247,9 +248,9 @@ export function ApiKeyConfigSection({ workflowId, hasApiKey, onChanged }: ApiKey
               {shared ? (
                 <span className="text-xs text-secondary">
                   Shared by {sharedByCount} workflows.{' '}
-                  <a href="/secrets?tab=organization" className="text-info hover:underline">
+                  <Link href="/secrets?tab=organization" className="text-info hover:underline">
                     Regenerate from the Secrets page
-                  </a>{' '}
+                  </Link>{' '}
                   so the rotation is deliberate across all of them.
                 </span>
               ) : (

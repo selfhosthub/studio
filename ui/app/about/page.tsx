@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Navbar, Footer, PageVisibilityGuard } from '@/widgets/layout';
+import { Navbar, Footer, PageHero, PageProse, PageVisibilityGuard } from '@/widgets/layout';
 import { useBranding } from '@/entities/organization';
 import { getPublicTeam, getPublicSiteContent, type PublicTeamMember } from '@/shared/api';
 
@@ -51,20 +51,7 @@ export default function AboutPage() {
       <Navbar />
 
       {/* Hero Section */}
-      <section className="bg-gradient-to-r from-blue-600 to-indigo-700 text-white py-20">
-        <div className="container mx-auto px-4">
-          <div className="max-w-4xl mx-auto text-center">
-            {branding.companyName && (
-              <h1 className="text-5xl font-bold mb-6">About {branding.companyName}</h1>
-            )}
-            {branding.tagline && (
-              <p className="text-xl leading-relaxed">
-                {branding.tagline}
-              </p>
-            )}
-          </div>
-        </div>
-      </section>
+      <PageHero headline={branding.companyName ? `About ${branding.companyName}` : 'About'} subtext={branding.tagline} />
 
       {/* Story Section */}
       <section className="py-20">
@@ -78,12 +65,15 @@ export default function AboutPage() {
                 {aboutStory.subtitle}
               </p>
             )}
-            <div className="space-y-6 text-lg text-secondary leading-relaxed whitespace-pre-line">
-              {aboutStory.story || (branding.companyName
-                ? `${branding.companyName} was built to give you complete control over your workflows without sacrificing modern features and ease of use.`
-                : ''
-              )}
-            </div>
+            <PageProse
+              className="page-letter-full"
+              body={
+                aboutStory.story ||
+                (branding.companyName
+                  ? `${branding.companyName} was built to give you complete control over your workflows without sacrificing modern features and ease of use.`
+                  : '')
+              }
+            />
           </div>
         </div>
       </section>

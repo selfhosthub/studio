@@ -16,6 +16,8 @@ export interface UserProfile {
   is_active?: boolean;
   created_at?: string;
   updated_at?: string;
+  // An invite was emailed and its password link is still unused
+  invite_pending?: boolean;
 }
 
 /**
@@ -120,7 +122,7 @@ function usernameFromEmail(email: string): string {
   return email.split('@')[0].toLowerCase().replace(/[^a-z0-9_-]/g, '_');
 }
 
-/** Admin only. Username defaults to the email's local part. */
+/** Admin only. Username defaults to the email's local part. An empty password emails an invite instead (email must be on). */
 export async function createAndInviteUser(
   orgId: string,
   email: string,
@@ -135,7 +137,7 @@ export async function createAndInviteUser(
     body: JSON.stringify({
       email,
       username: username || usernameFromEmail(email),
-      password,
+      ...(password ? { password } : {}),
       role,
       ...(firstName ? { first_name: firstName } : {}),
       ...(lastName ? { last_name: lastName } : {}),
@@ -153,6 +155,11 @@ export async function addOrganizationMember(
     method: 'POST',
     body: JSON.stringify({ user_id: userId, role }),
   });
+}
+
+/** Admin only. Mails a fresh invite link; older links stop working. */
+export async function resendMemberInvite(orgId: string, userId: string): Promise<{ message: string }> {
+  return apiRequest<{ message: string }>(`/organizations/${orgId}/members/${userId}/resend-invite`, { method: 'POST' });
 }
 
 /** Admin only. */

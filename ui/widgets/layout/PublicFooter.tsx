@@ -16,14 +16,27 @@ async function getBranding() {
   return null;
 }
 
+// True when billing offers at least one public plan.
+async function hasPublicPlans(): Promise<boolean> {
+  try {
+    const response = await serverFetch(`${API_VERSION}/public/plans`, { cache: 'no-store' });
+    if (!response) return false;
+    const data = await response.json();
+    return Boolean(data.billing_enabled) && Array.isArray(data.plans) && data.plans.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 const Divider = () => (
   <span className="text-muted">|</span>
 );
 
 export default async function PublicFooter() {
-  const [brandingData, visibility] = await Promise.all([
+  const [brandingData, visibility, showPricing] = await Promise.all([
     getBranding(),
     getPageVisibility(),
+    hasPublicPlans(),
   ]);
 
   const companyName = brandingData?.org_name || brandingData?.company_name || '';
@@ -58,9 +71,11 @@ export default async function PublicFooter() {
             </div>
 
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-secondary">
-              <Link href="/features" prefetch={false} className="hover:text-primary">Features</Link>
+              {showPricing && (
+                <Link href="/pricing" prefetch={false} className="hover:text-primary">Pricing</Link>
+              )}
 
-              {(visibility.docs || visibility.support) && <Divider />}
+              {showPricing && (visibility.docs || visibility.support) && <Divider />}
 
               {visibility.docs && (
                 <Link href="/docs" prefetch={false} className="hover:text-primary">Docs</Link>
@@ -69,7 +84,7 @@ export default async function PublicFooter() {
                 <Link href="/support" prefetch={false} className="hover:text-primary">Support</Link>
               )}
 
-              {(visibility.about || visibility.contact) && <Divider />}
+              {(showPricing || visibility.docs || visibility.support) && (visibility.about || visibility.contact) && <Divider />}
 
               {visibility.about && (
                 <Link href="/about" prefetch={false} className="hover:text-primary">About</Link>
@@ -78,7 +93,8 @@ export default async function PublicFooter() {
                 <Link href="/contact" prefetch={false} className="hover:text-primary">Contact</Link>
               )}
 
-              {(visibility.terms || visibility.privacy || visibility.compliance) && <Divider />}
+              {(showPricing || visibility.docs || visibility.support || visibility.about || visibility.contact) &&
+                (visibility.terms || visibility.privacy || visibility.compliance) && <Divider />}
 
               {visibility.terms && (
                 <Link href="/terms" prefetch={false} className="hover:text-primary">Terms</Link>
@@ -112,12 +128,14 @@ export default async function PublicFooter() {
                 )}
               </div>
 
-              <div>
-                <h4 className="font-semibold mb-4">Product</h4>
-                <ul className="space-y-2">
-                  <li><Link href="/features" prefetch={false} className="text-secondary hover:text-primary transition-colors">Features</Link></li>
-                </ul>
-              </div>
+              {showPricing && (
+                <div>
+                  <h4 className="font-semibold mb-4">Product</h4>
+                  <ul className="space-y-2">
+                    <li><Link href="/pricing" prefetch={false} className="text-secondary hover:text-primary transition-colors">Pricing</Link></li>
+                  </ul>
+                </div>
+              )}
 
               <div>
                 <h4 className="font-semibold mb-4">Resources</h4>

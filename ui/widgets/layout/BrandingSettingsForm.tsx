@@ -9,6 +9,20 @@ import { useBranding } from '@/entities/organization';
 import { getOrganization, updateOrganization, publicApiRequest } from '@/shared/api';
 import { TIMEOUTS } from '@/shared/lib/constants';
 import { Palette, Image as ImageIcon, Sparkles, Globe } from 'lucide-react';
+import type { CSSProperties } from 'react';
+import { HEX_COLOR, buttonTextOn, readableTextOn } from '@/shared/lib/color';
+
+// A sample button in a brand color, with the text the site gives it.
+const buttonPreview = (background: string): CSSProperties => ({
+  backgroundColor: background,
+  color: HEX_COLOR.test(background) ? buttonTextOn(background) : undefined,
+});
+
+// The section background with text that reads on it.
+const sectionPreview = (background: string): CSSProperties => ({
+  backgroundColor: background,
+  color: HEX_COLOR.test(background) ? readableTextOn(background) : undefined,
+});
 
 interface BrandingSettingsFormProps {
   orgId?: string;  // If provided, edit that org. If not, auto-detect based on role.
@@ -351,22 +365,22 @@ export default function BrandingSettingsForm({
           <div className="flex gap-3">
             <button
               type="button"
-              style={{ backgroundColor: formData.primaryColor }}
-              className="px-4 py-2 rounded text-white font-medium"
+              style={buttonPreview(formData.primaryColor)}
+              className="px-4 py-2 rounded font-medium"
             >
               Primary Button
             </button>
             <button
               type="button"
-              style={{ backgroundColor: formData.secondaryColor }}
-              className="px-4 py-2 rounded text-white font-medium"
+              style={buttonPreview(formData.secondaryColor)}
+              className="px-4 py-2 rounded font-medium"
             >
               Secondary
             </button>
             <button
               type="button"
-              style={{ backgroundColor: formData.accentColor }}
-              className="px-4 py-2 rounded text-white font-medium"
+              style={buttonPreview(formData.accentColor)}
+              className="px-4 py-2 rounded font-medium"
             >
               Accent
             </button>
@@ -572,11 +586,11 @@ export default function BrandingSettingsForm({
             <div className="mt-4 rounded-lg overflow-hidden border border-primary">
               <div className="p-6 bg-card">
                 <h4 className="font-semibold text-primary mb-2">Main Section</h4>
-                <p className="text-sm text-secondary">Content on white background</p>
+                <p className="text-sm text-secondary">Content on the page background</p>
               </div>
-              <div className="p-6" style={{ backgroundColor: formData.sectionBackground }}>
-                <h4 className="font-semibold text-primary mb-2">Alternating Section</h4>
-                <p className="text-sm text-secondary">Content with custom section background</p>
+              <div className="p-6" style={sectionPreview(formData.sectionBackground)}>
+                <h4 className="font-semibold mb-2">Alternating Section</h4>
+                <p className="text-sm opacity-80">Content with custom section background</p>
               </div>
             </div>
           </div>

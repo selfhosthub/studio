@@ -2,8 +2,10 @@
 
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Navbar, Footer, PageVisibilityGuard } from '@/widgets/layout';
+import { Navbar, Footer, PageHero, PageMarkdown, PageVisibilityGuard } from '@/widgets/layout';
+import { getPublicSiteContent } from '@/shared/api';
 import { Book, Mail } from 'lucide-react';
 
 const resources = [
@@ -24,22 +26,23 @@ const resources = [
 ];
 
 export default function SupportPage() {
+  const [body, setBody] = useState('');
+
+  useEffect(() => {
+    getPublicSiteContent('support')
+      .then((data) => setBody(typeof data?.content?.body === 'string' ? data.content.body : ''))
+      .catch(() => setBody(''));
+  }, []);
+
   return (
     <PageVisibilityGuard page="support">
     <main className="flex min-h-screen flex-col bg-card">
       <Navbar />
 
       {/* Hero Section */}
-      <section className="bg-gradient-to-r from-blue-600 to-indigo-700 text-white py-20"> {/* css-check-ignore: no semantic token */}
-        <div className="container mx-auto px-4">
-          <div className="max-w-4xl mx-auto text-center">
-            <h1 className="text-5xl font-bold mb-6">How Can We Help?</h1>
-            <p className="text-xl mb-8">
-              Browse documentation or get in touch with our support team.
-            </p>
-          </div>
-        </div>
-      </section>
+      <PageHero headline="How Can We Help?" subtext="Browse documentation or get in touch with our support team." />
+
+      <PageMarkdown body={body} />
 
       {/* Support Resources */}
       <section className="py-20">
@@ -92,13 +95,13 @@ export default function SupportPage() {
             <div className="flex flex-col sm:flex-row justify-center gap-4">
               <Link
                 href="/contact"
-                className="btn-primary px-8 py-4 text-lg"
+                className="btn-primary inline-flex items-center justify-center px-8 py-4 text-lg font-semibold"
               >
                 Contact Support
               </Link>
               <Link
                 href="/docs"
-                className="bg-card text-info px-8 py-4 rounded-md text-lg font-semibold border-2 border-info hover:bg-info-subtle transition-colors"
+                className="inline-flex items-center justify-center bg-card text-info px-8 py-4 rounded-md text-lg font-semibold border-2 border-info hover:bg-info-subtle transition-colors"
               >
                 Browse Documentation
               </Link>

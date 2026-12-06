@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import DBAPIError
 
 from app.domain.common.exceptions import (
+    BillingProviderError,
     AuthorizationError,
     BusinessRuleViolation,
     ConcurrencyError,
@@ -107,6 +108,20 @@ def register_error_handlers(app: FastAPI) -> None:
             status_code=status.HTTP_403_FORBIDDEN,
             content=ErrorResponse(
                 error="Forbidden",
+                detail=safe_error_message(exc),
+                timestamp=datetime.now(UTC),
+                code=getattr(exc, "code", None),
+            ).model_dump(mode="json", exclude_none=True),
+        )
+
+    @app.exception_handler(BillingProviderError)
+    async def _handle_billing_provider_error(  # type: ignore[reportUnusedFunction]
+        request: Request, exc: BillingProviderError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            content=ErrorResponse(
+                error="BillingProviderError",
                 detail=safe_error_message(exc),
                 timestamp=datetime.now(UTC),
                 code=getattr(exc, "code", None),

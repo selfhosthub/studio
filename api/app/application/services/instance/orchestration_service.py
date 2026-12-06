@@ -53,6 +53,7 @@ from app.application.services.job_enqueue import (
     ServiceInactiveError,
     ServiceNotFoundError,
 )
+from app.application.services.mapping_resolver import UnresolvedMappingError
 from app.application.services.job_enqueue.step_parameter_resolver import (
     resolve_step_job_parameters,
 )
@@ -784,6 +785,7 @@ class OrchestrationService:
             ServiceInactiveError,
             ServiceNotFoundError,
             EmptyIterationSourceError,
+            UnresolvedMappingError,
         ) as e:
             if self.state_transition_service:
                 await self.state_transition_service.fail_on_enqueue_contract_error(
@@ -1466,6 +1468,7 @@ class OrchestrationService:
                 ServiceInactiveError,
                 ServiceNotFoundError,
                 EmptyIterationSourceError,
+                UnresolvedMappingError,
             ) as e:
                 if self.state_transition_service:
                     await self.state_transition_service.fail_on_enqueue_contract_error(
@@ -1612,6 +1615,7 @@ class OrchestrationService:
             ServiceInactiveError,
             ServiceNotFoundError,
             EmptyIterationSourceError,
+            UnresolvedMappingError,
         ) as e:
             if self.state_transition_service:
                 await self.state_transition_service.fail_on_enqueue_contract_error(

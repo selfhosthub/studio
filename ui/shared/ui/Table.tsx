@@ -129,6 +129,7 @@ interface StatusBadgeProps {
   status: string;
   variant?: 'success' | 'warning' | 'error' | 'info' | 'default';
   className?: string;
+  title?: string;
 }
 
 // Map status values to variants for automatic color selection
@@ -167,7 +168,8 @@ function getVariantFromStatus(status: string): 'success' | 'warning' | 'error' |
 export function StatusBadge({
   status,
   variant,
-  className = ''
+  className = '',
+  title
 }: StatusBadgeProps) {
   // Auto-detect variant from status if not explicitly provided
   const effectiveVariant = variant ?? getVariantFromStatus(status);
@@ -181,7 +183,7 @@ export function StatusBadge({
   };
 
   return (
-    <span className={`badge max-md:inline-block! ${variantStyles[effectiveVariant]} ${className}`}>
+    <span className={`badge max-md:inline-block! ${variantStyles[effectiveVariant]} ${className}`} title={title}>
       {formatStatus(status)}
     </span>
   );
@@ -203,7 +205,8 @@ export function ActionButton({
   variant = 'passive',
   size = 'sm',
   className = '',
-  disabled = false
+  disabled = false,
+  title
 }: ActionButtonProps) {
   // Use centralized CSS classes from globals.css for consistent styling
   // Classes: action-btn-{variant} for sm, action-btn-{variant}-md for md
@@ -214,6 +217,7 @@ export function ActionButton({
     <button
       onClick={onClick}
       disabled={disabled}
+      title={title}
       className={`${cssClass} ${disabled ? 'opacity-50 cursor-not-allowed' : ''} ${className}`}
     >
       {children}

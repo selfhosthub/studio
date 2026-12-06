@@ -21,6 +21,7 @@ from app.application.services.prompt_service import PromptService
 from app.application.services.trigger_dispatcher import TriggerDispatcher
 from app.infrastructure.errors import safe_error_message
 from app.infrastructure.messaging.job_status_publisher import DirectJobStatusPublisher
+from app.infrastructure.repositories.billing_repository import quota_service_for_session
 from app.infrastructure.repositories.instance_repository import (
     SQLAlchemyInstanceRepository,
 )
@@ -120,6 +121,7 @@ def build_system_instance_service(
         queued_job_repository=queued_job_repo,
         iteration_execution_repository=iteration_execution_repo,
         notifier=notifier,
+        quota_service=quota_service_for_session(session, organization_repo),
     )
 
 

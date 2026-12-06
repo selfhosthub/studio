@@ -291,6 +291,11 @@ async def lifespan(app: FastAPI):
             fail_closed=settings.DATABASE_APP_URL is not None,
         )
 
+        # Billing on with incomplete Stripe settings is a misconfiguration: refuse to boot.
+        from app.infrastructure.billing.boot_check import check_billing_boot
+
+        await check_billing_boot(db.get_service_session_factory(), settings)
+
         # Seed system_settings maintenance row (idempotent - ON CONFLICT DO NOTHING)
         try:
             from app.infrastructure.maintenance.seed import seed_maintenance_row
@@ -416,6 +421,39 @@ async def lifespan(app: FastAPI):
                     notifier=result_processor.notifier,
                 ),
                 initial_delay_seconds=float(settings.SCHEDULE_TICK_INTERVAL_SECONDS),
+            )
+        )
+        # Email delivery: sends the outbox and retries failures. Idle until email is configured.
+        from app.infrastructure.scheduling.email_delivery_task import (
+            build_email_delivery_callback,
+        )
+
+        scheduler.register(
+            ScheduledTask(
+                name="email_delivery",
+                interval_seconds=settings.EMAIL_DELIVERY_INTERVAL_SECONDS,
+                callback=build_email_delivery_callback(db.get_service_session_factory(), get_event_bus()),
+                initial_delay_seconds=float(settings.EMAIL_DELIVERY_INTERVAL_SECONDS),
+            )
+        )
+
+        # Billing reconcile: converges subscriptions to the provider's state,
+        # covering missed or unreachable webhooks. Idle until billing is on.
+        from app.infrastructure.billing import stripe_provider_from_settings
+        from app.infrastructure.scheduling.billing_reconcile_task import (
+            build_billing_reconcile_callback,
+        )
+
+        scheduler.register(
+            ScheduledTask(
+                name="billing_reconcile",
+                interval_seconds=settings.BILLING_RECONCILE_INTERVAL_SECONDS,
+                callback=build_billing_reconcile_callback(
+                    session_factory=db.get_service_session_factory(),
+                    provider=stripe_provider_from_settings(settings),
+                    event_bus=get_event_bus(),
+                ),
+                initial_delay_seconds=float(settings.BILLING_RECONCILE_INTERVAL_SECONDS),
             )
         )
         await scheduler.start()

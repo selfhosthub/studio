@@ -81,6 +81,11 @@ NamespacedId = Annotated[str, Depends(namespaced_id)]
 
 from app.application.interfaces.event_bus import EventBus
 from app.application.services.audit_service import AuditService
+from app.application.services.email_service import EmailService
+from app.application.services.contact_mail_service import ContactMailService
+from app.application.services.setup_checklist_service import SetupChecklistService
+from app.application.services.notification_email_service import NotificationEmailService
+from app.application.services.account_email_service import AccountEmailService
 from app.application.services.package_management_service import PackageManagementService
 from app.application.services.public_content_service import PublicContentService
 from app.application.services.system_health_service import SystemHealthService
@@ -181,6 +186,22 @@ from app.infrastructure.repositories.worker_repository import (
 from app.infrastructure.repositories.workflow_repository import (
     SQLAlchemyWorkflowRepository,
 )
+from app.infrastructure.repositories.billing_repository import (
+    billing_access_service_for_session,
+    billing_account_service_for_session,
+    billing_admin_service_for_session,
+    billing_sync_service_for_session,
+    quota_service_for_session,
+)
+from app.infrastructure.billing import stripe_provider_from_settings
+from app.application.services.billing_access_service import BillingAccessService
+from app.application.services.billing_account_service import BillingAccountService
+from app.application.services.billing_sync_service import BillingSyncService
+from app.application.services.billing_admin_service import BillingAdminService
+from app.application.services.quota_service import QuotaService
+from app.domain.billing.models import AccessState
+from app.domain.common.exceptions import BillingAccessLockedError
+from app.config.settings import settings
 from app.infrastructure.repositories.organization_secret_repository import (
     SQLAlchemyOrganizationSecretRepository,
 )
@@ -489,18 +510,203 @@ def get_password_service() -> PasswordService:
     return PasswordService()
 
 
+async def get_quota_service(
+    session: AsyncSession = Depends(get_db_session_rls),
+    organization_repo: OrganizationRepository = Depends(get_organization_repository),
+) -> QuotaService:
+    """Plan quota checks on the request's org-posture session."""
+    return quota_service_for_session(session, organization_repo)
+
+
+async def get_quota_service_bypass(
+    session: AsyncSession = Depends(get_db_session_service),
+    organization_repo: OrganizationRepository = Depends(get_organization_repository),
+) -> QuotaService:
+    """Plan quota checks under service posture, for super-admin writes into another org."""
+    return quota_service_for_session(session, organization_repo)
+
+
+async def get_quota_service_for_member_write(
+    user: dict[str, Any] = Depends(get_current_user),
+    rls_service: QuotaService = Depends(get_quota_service),
+    bypass_service: QuotaService = Depends(get_quota_service_bypass),
+) -> QuotaService:
+    """Super-admin member writes read the target org's plan under service posture; org-admins stay RLS-scoped."""
+    if user.get("role") == "super_admin":
+        return bypass_service
+    return rls_service
+
+
 async def get_organization_service(
     organization_repo: OrganizationRepository = Depends(get_organization_repository),
     user_repo: UserRepository = Depends(get_user_repository),
     event_bus: EventBus = Depends(get_event_bus),
     password_service: PasswordService = Depends(get_password_service),
+    quota_service: QuotaService = Depends(get_quota_service),
 ) -> OrganizationService:
     return OrganizationService(
         organization_repository=organization_repo,
         user_repository=user_repo,
         event_bus=event_bus,
         password_service=password_service,
+        quota_service=quota_service,
     )
+
+
+async def get_billing_admin_service(
+    session: AsyncSession = Depends(get_db_session_service),
+    organization_repo: OrganizationRepository = Depends(get_organization_repository),
+    event_bus: EventBus = Depends(get_event_bus),
+) -> BillingAdminService:
+    """Super-admin only: plans, grants and overrides span every org, so service posture."""
+    return billing_admin_service_for_session(
+        session,
+        organization_repo,
+        stripe_provider_from_settings(settings),
+        settings.stripe_configured,
+        event_bus,
+    )
+
+
+async def get_email_service(
+    session: AsyncSession = Depends(get_db_session_service),
+) -> EmailService:
+    """Super-admin only: the deployment's SMTP settings and outbox, so service posture."""
+    from app.infrastructure.email.factory import email_service_for_session
+
+    return email_service_for_session(session)
+
+
+async def get_setup_checklist_service(
+    session: AsyncSession = Depends(get_db_session_service),
+) -> SetupChecklistService:
+    """Super-admin only: reads deployment-wide settings, so service posture."""
+    from app.infrastructure.repositories.billing_repository import SQLAlchemyBillingSettingsRepository
+    from app.infrastructure.repositories.email_repository import (
+        SQLAlchemyEmailSettingsRepository,
+        SQLAlchemyOutboundEmailRepository,
+    )
+
+    return SetupChecklistService(
+        site_content=SQLAlchemySiteContentRepository(session),
+        email_settings=SQLAlchemyEmailSettingsRepository(session),
+        outbox=SQLAlchemyOutboundEmailRepository(session),
+        billing_settings=SQLAlchemyBillingSettingsRepository(session),
+        frontend_url=settings.FRONTEND_URL,
+        public_api_url=settings.external_api_base,
+        stripe_configured=settings.stripe_configured,
+    )
+
+
+async def get_contact_mail_service(
+    session: AsyncSession = Depends(get_db_session_service),
+) -> ContactMailService:
+    """The public contact form has no user, so service posture."""
+    from app.infrastructure.email.factory import email_service_for_session
+
+    return ContactMailService(
+        email_service=email_service_for_session(session),
+        organizations=SQLAlchemyOrganizationRepository(session),
+        users=SQLAlchemyUserRepository(session),
+    )
+
+
+async def get_notification_email_service(
+    session: AsyncSession = Depends(get_db_session_service),
+) -> NotificationEmailService:
+    """Notification email preferences and one-click unsubscribe; unsubscribe has no user context, so service posture."""
+    from app.infrastructure.email.notification_factory import notification_email_service_for_session
+
+    return notification_email_service_for_session(session)
+
+
+async def get_account_email_service(
+    session: AsyncSession = Depends(get_db_session_service),
+) -> AccountEmailService:
+    """Public and admin account mail: runs before sign-in, so service posture."""
+    from app.infrastructure.email.factory import account_email_service_for_session
+
+    return account_email_service_for_session(session)
+
+
+async def get_billing_account_service(
+    session: AsyncSession = Depends(get_db_session_rls),
+    organization_repo: OrganizationRepository = Depends(get_organization_repository),
+    event_bus: EventBus = Depends(get_event_bus),
+) -> BillingAccountService:
+    """An organization's own billing on the request's org-posture session."""
+    return billing_account_service_for_session(
+        session,
+        organization_repo,
+        stripe_provider_from_settings(settings),
+        settings.FRONTEND_URL,
+        event_bus,
+    )
+
+
+async def get_billing_account_service_bypass(
+    session: AsyncSession = Depends(get_db_session_service),
+    organization_repo: OrganizationRepository = Depends(get_organization_repository),
+    event_bus: EventBus = Depends(get_event_bus),
+) -> BillingAccountService:
+    """Service posture: the super-admin quota routes and registration read any org's account."""
+    return billing_account_service_for_session(
+        session,
+        organization_repo,
+        stripe_provider_from_settings(settings),
+        settings.FRONTEND_URL,
+        event_bus,
+    )
+
+
+async def get_billing_sync_service(
+    session: AsyncSession = Depends(get_db_session_rls),
+    event_bus: EventBus = Depends(get_event_bus),
+) -> Optional[BillingSyncService]:
+    """An organization's refresh from the provider on the request's org-posture session; None until Stripe is configured."""
+    provider = stripe_provider_from_settings(settings)
+    if provider is None:
+        return None
+    return billing_sync_service_for_session(session, provider, event_bus)
+
+
+async def get_billing_sync_service_bypass(
+    session: AsyncSession = Depends(get_db_session_service),
+    event_bus: EventBus = Depends(get_event_bus),
+) -> Optional[BillingSyncService]:
+    """Service posture: the super-admin refresh of any organization from the provider."""
+    provider = stripe_provider_from_settings(settings)
+    if provider is None:
+        return None
+    return billing_sync_service_for_session(session, provider, event_bus)
+
+
+async def get_billing_access_service(
+    session: AsyncSession = Depends(get_db_session_rls),
+    organization_repo: OrganizationRepository = Depends(get_organization_repository),
+) -> BillingAccessService:
+    """The access matrix on the request's org-posture session."""
+    return billing_access_service_for_session(session, organization_repo)
+
+
+async def get_billing_access_service_bypass(
+    session: AsyncSession = Depends(get_db_session_service),
+    organization_repo: OrganizationRepository = Depends(get_organization_repository),
+) -> BillingAccessService:
+    """The access matrix under service posture, for sign-in before any org posture exists."""
+    return billing_access_service_for_session(session, organization_repo)
+
+
+async def enforce_billing_access(
+    user: dict[str, Any] = Depends(get_current_user),
+    service: BillingAccessService = Depends(get_billing_access_service),
+) -> None:
+    """Router dependency: an organization locked for want of a plan reaches only billing and auth."""
+    if user.get("role") == "super_admin":
+        return
+    decision = await service.decide(UUID(str(user["org_id"])))
+    if decision.state is AccessState.LOCKED:
+        raise BillingAccessLockedError()
 
 
 async def get_organization_member_service(
@@ -508,6 +714,7 @@ async def get_organization_member_service(
     user_repo: UserRepository = Depends(get_user_repository_for_member_write),
     event_bus: EventBus = Depends(get_event_bus),
     password_service: PasswordService = Depends(get_password_service),
+    quota_service: QuotaService = Depends(get_quota_service_for_member_write),
 ) -> OrganizationService:
     """Member-create service: super-admin writes cross-org under service posture."""
     return OrganizationService(
@@ -515,6 +722,7 @@ async def get_organization_member_service(
         user_repository=user_repo,
         event_bus=event_bus,
         password_service=password_service,
+        quota_service=quota_service,
     )
 
 
@@ -525,12 +733,14 @@ async def get_workflow_service(
     secret_repo: OrganizationSecretRepository = Depends(
         get_organization_secret_repository
     ),
+    quota_service: QuotaService = Depends(get_quota_service),
 ) -> WorkflowService:
     return WorkflowService(
         workflow_repository=workflow_repo,
         event_bus=event_bus,
         provider_repository=provider_repo,
         organization_secret_repository=secret_repo,
+        quota_service=quota_service,
     )
 
 
@@ -543,12 +753,14 @@ async def get_provider_service(
     provider_service_repo: ProviderServiceRepository = Depends(
         get_provider_service_repository
     ),
+    quota_service: QuotaService = Depends(get_quota_service),
 ) -> ProviderServiceClass:
     return ProviderServiceClass(
         provider_repo=provider_repo,
         credential_repo=credential_repo,
         event_bus=event_bus,
         provider_service_repo=provider_service_repo,
+        quota_service=quota_service,
     )
 
 
@@ -570,6 +782,7 @@ async def get_instance_service(
     resource_repo: OrgFileRepository = Depends(get_org_file_repository),
     event_bus: EventBus = Depends(get_event_bus),
     session: AsyncSession = Depends(get_db_session),
+    quota_service: QuotaService = Depends(get_quota_service),
 ) -> InstanceService:
     # Uses same session for consistency within request
     workflow_repo_for_enqueue = SQLAlchemyWorkflowRepository(session)
@@ -606,6 +819,7 @@ async def get_instance_service(
         queued_job_repository=queued_job_repo,
         iteration_execution_repository=iteration_execution_repo,
         notifier=getattr(request.app.state, "notifier", None),
+        quota_service=quota_service,
     )
 
 
@@ -657,6 +871,7 @@ async def get_instance_service_bypass(
         queued_job_repository=queued_job_repo,
         iteration_execution_repository=iteration_execution_repo,
         notifier=getattr(request.app.state, "notifier", None),
+        quota_service=quota_service_for_session(session, organization_repo),
     )
 
 
@@ -681,6 +896,7 @@ async def get_org_file_service(
     step_execution_repo: StepExecutionRepository = Depends(
         get_step_execution_repository
     ),
+    quota_service: QuotaService = Depends(get_quota_service),
 ) -> OrgFileService:
     return OrgFileService(
         resource_repository=resource_repo,
@@ -688,6 +904,7 @@ async def get_org_file_service(
         workflow_repository=workflow_repo,
         event_bus=event_bus,
         step_execution_repository=step_execution_repo,
+        quota_service=quota_service,
     )
 
 
@@ -991,6 +1208,7 @@ async def get_instance_service_for_ws(
         job_enqueue_service=job_enqueue_service,
         iteration_execution_repository=iteration_execution_repo,
         notifier=getattr(websocket.app.state, "notifier", None),
+        quota_service=quota_service_for_session(session, organization_repo),
     )
 
 

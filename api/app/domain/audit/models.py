@@ -93,6 +93,12 @@ class ResourceType(str, Enum):
 
     AUDIT_LOG = "audit_log"
 
+    BILLING_SETTINGS = "billing_settings"
+    BILLING_PLAN = "billing_plan"
+    SUBSCRIPTION = "subscription"
+    QUOTA = "quota"
+    EMAIL_SETTINGS = "email_settings"
+
 
 @dataclass
 class AuditEvent:

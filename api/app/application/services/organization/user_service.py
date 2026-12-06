@@ -3,7 +3,7 @@
 """Application service for user CRUD operations within organizations."""
 
 import uuid
-from typing import List, Optional
+from typing import TYPE_CHECKING, List, Optional
 
 from app.application.dtos import (
     UserCreate,
@@ -20,12 +20,17 @@ from app.application.interfaces.password_service import PasswordServiceInterface
 from app.application.services.organization.auth_helpers import (
     verify_admin_access,
 )
+from app.domain.billing.models import QuotaName
 from app.domain.common.value_objects import Role
 from app.domain.organization.factories import UserFactory
 from app.domain.organization.repository import (
     OrganizationRepository,
     UserRepository,
 )
+
+
+if TYPE_CHECKING:
+    from app.application.services.quota_service import QuotaService
 
 
 class UserService:
@@ -37,11 +42,13 @@ class UserService:
         user_repository: UserRepository,
         event_bus: EventBus,
         password_service: PasswordServiceInterface,
+        quota_service: Optional["QuotaService"] = None,
     ):
         self.organization_repository = organization_repository
         self.user_repository = user_repository
         self.event_bus = event_bus
         self.password_service = password_service
+        self.quota_service = quota_service
 
     async def create_user(
         self,
@@ -64,6 +71,9 @@ class UserService:
             await verify_admin_access(
                 self.user_repository, current_user_id, command.organization_id
             )
+
+        if self.quota_service is not None:
+            await self.quota_service.check(command.organization_id, QuotaName.USERS)
 
         # Check email uniqueness
         existing_user = await self.user_repository.get_by_email(command.email)
@@ -92,6 +102,11 @@ class UserService:
 
         return UserResponse.from_domain(user)
 
+    async def _check_user_slot(self, organization_id: uuid.UUID) -> None:
+        """Reactivating a user takes a seat, so it passes the same user limit as adding one."""
+        if self.quota_service is not None:
+            await self.quota_service.check(organization_id, QuotaName.USERS)
+
     async def activate_user(
         self, user_id: uuid.UUID, current_user_id: uuid.UUID
     ) -> UserResponse:
@@ -108,6 +123,8 @@ class UserService:
             self.user_repository, current_user_id, user.organization_id
         )
 
+        if not user.is_active:
+            await self._check_user_slot(user.organization_id)
         user.activate()
         events = user.clear_events()
         user = await self.user_repository.update(user)
@@ -382,6 +399,7 @@ class UserService:
         # Handle is_active changes via domain methods
         if command.is_active is not None and command.is_active != user.is_active:
             if command.is_active:
+                await self._check_user_slot(user.organization_id)
                 user.activate()
             else:
                 # SUPER_ADMIN bypasses last-X guards.

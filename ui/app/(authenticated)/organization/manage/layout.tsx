@@ -22,6 +22,8 @@ export default function OrganizationManageLayout({
     { id: 'details', label: 'Details', path: '/organization/manage/details' },
     { id: 'users', label: 'Users', path: '/organization/manage/users' },
     { id: 'settings', label: 'Settings', path: '/organization/manage/settings' },
+    // Billing belongs to a tenant organization; the operator manages billing under Settings
+    ...(isSuperAdmin ? [] : [{ id: 'billing', label: 'Billing', path: '/organization/manage/billing' }]),
     // Only show branding tab for super-admins (branding is system-level, not org-level)
     ...(isSuperAdmin ? [{ id: 'branding', label: 'Branding', path: '/organization/manage/branding' }] : []),
   ];

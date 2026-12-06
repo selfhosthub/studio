@@ -282,6 +282,108 @@ CREATE POLICY organization_secrets_service_bypass ON organization_secrets
     WITH CHECK (is_service_account());
 
 -- ============================================================================
+-- SUBSCRIPTIONS TABLE
+-- An organization sees only its own subscription rows
+-- ============================================================================
+ALTER TABLE subscriptions ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS subscriptions_org_isolation ON subscriptions;
+CREATE POLICY subscriptions_org_isolation ON subscriptions
+    USING (organization_id = current_org_id())
+    WITH CHECK (organization_id = current_org_id());
+
+DROP POLICY IF EXISTS subscriptions_service_bypass ON subscriptions;
+CREATE POLICY subscriptions_service_bypass ON subscriptions
+    FOR ALL
+    USING (is_service_account())
+    WITH CHECK (is_service_account());
+
+-- ============================================================================
+-- ORGANIZATION_QUOTAS TABLE
+-- Quota overrides and grace windows are per organization
+-- ============================================================================
+ALTER TABLE organization_quotas ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS organization_quotas_org_isolation ON organization_quotas;
+CREATE POLICY organization_quotas_org_isolation ON organization_quotas
+    USING (organization_id = current_org_id())
+    WITH CHECK (organization_id = current_org_id());
+
+DROP POLICY IF EXISTS organization_quotas_service_bypass ON organization_quotas;
+CREATE POLICY organization_quotas_service_bypass ON organization_quotas
+    FOR ALL
+    USING (is_service_account())
+    WITH CHECK (is_service_account());
+
+-- ============================================================================
+-- ORGANIZATION_QUOTA_OVERRIDES TABLE
+-- Quota change audit rows are per organization
+-- ============================================================================
+ALTER TABLE organization_quota_overrides ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS organization_quota_overrides_org_isolation ON organization_quota_overrides;
+CREATE POLICY organization_quota_overrides_org_isolation ON organization_quota_overrides
+    USING (organization_id = current_org_id())
+    WITH CHECK (organization_id = current_org_id());
+
+DROP POLICY IF EXISTS organization_quota_overrides_service_bypass ON organization_quota_overrides;
+CREATE POLICY organization_quota_overrides_service_bypass ON organization_quota_overrides
+    FOR ALL
+    USING (is_service_account())
+    WITH CHECK (is_service_account());
+
+-- ============================================================================
+-- USAGE_RECORDS TABLE
+-- Metered usage is per organization
+-- ============================================================================
+ALTER TABLE usage_records ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS usage_records_org_isolation ON usage_records;
+CREATE POLICY usage_records_org_isolation ON usage_records
+    USING (organization_id = current_org_id())
+    WITH CHECK (organization_id = current_org_id());
+
+DROP POLICY IF EXISTS usage_records_service_bypass ON usage_records;
+CREATE POLICY usage_records_service_bypass ON usage_records
+    FOR ALL
+    USING (is_service_account())
+    WITH CHECK (is_service_account());
+
+-- ============================================================================
+-- BILLING_TRANSACTIONS TABLE
+-- Money and access events are per organization
+-- ============================================================================
+ALTER TABLE billing_transactions ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS billing_transactions_org_isolation ON billing_transactions;
+CREATE POLICY billing_transactions_org_isolation ON billing_transactions
+    USING (organization_id = current_org_id())
+    WITH CHECK (organization_id = current_org_id());
+
+DROP POLICY IF EXISTS billing_transactions_service_bypass ON billing_transactions;
+CREATE POLICY billing_transactions_service_bypass ON billing_transactions
+    FOR ALL
+    USING (is_service_account())
+    WITH CHECK (is_service_account());
+
+-- ============================================================================
+-- RUN_CREDITS TABLE
+-- Bought packs and carried runs are per organization
+-- ============================================================================
+ALTER TABLE run_credits ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS run_credits_org_isolation ON run_credits;
+CREATE POLICY run_credits_org_isolation ON run_credits
+    USING (organization_id = current_org_id())
+    WITH CHECK (organization_id = current_org_id());
+
+DROP POLICY IF EXISTS run_credits_service_bypass ON run_credits;
+CREATE POLICY run_credits_service_bypass ON run_credits
+    FOR ALL
+    USING (is_service_account())
+    WITH CHECK (is_service_account());
+
+-- ============================================================================
 -- WORKFLOW_VERSIONS TABLE
 -- ============================================================================
 ALTER TABLE workflow_versions ENABLE ROW LEVEL SECURITY;

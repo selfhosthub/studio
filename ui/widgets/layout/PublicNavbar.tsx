@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { serverFetch } from '@/shared/lib/page-visibility';
 import { API_VERSION } from '@/shared/lib/config';
 import DarkModeToggle from './DarkModeToggle';
+import NavPageLinks from './NavPageLinks';
 
 const defaultPrimaryColor = '#3B82F6';
 
@@ -68,6 +69,7 @@ export default async function PublicNavbar() {
 
           {/* Right side */}
           <div className="flex items-center space-x-2 md:space-x-4">
+            <NavPageLinks />
             <DarkModeToggle />
             <Link
               href="/login"

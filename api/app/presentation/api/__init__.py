@@ -4,7 +4,9 @@
 
 import logging
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
+
+from app.presentation.api.dependencies import enforce_billing_access
 
 from app.presentation.api import (
     audit,
@@ -35,6 +37,10 @@ from app.presentation.api import (
     workers,
     workflows,
     workflows_marketplace,
+    billing,
+    email,
+    setup,
+    quotas,
 )
 
 logger = logging.getLogger(__name__)
@@ -50,6 +56,7 @@ def register_routers(app: FastAPI, api_prefix: str = "/api/v1") -> None:
     # organization_secrets must precede organizations: /organizations/secrets vs /organizations/{id}
     app.include_router(
         organization_secrets.router,
+        dependencies=[Depends(enforce_billing_access)],
         prefix=f"{api_prefix}/organizations",
         tags=["Organization Secrets"],
     )
@@ -59,30 +66,36 @@ def register_routers(app: FastAPI, api_prefix: str = "/api/v1") -> None:
         tags=["Organizations"],
     )
     app.include_router(users.router, prefix=f"{api_prefix}/users", tags=["Users"])
+    app.include_router(billing.router, prefix=f"{api_prefix}/billing", tags=["Billing"])
+    app.include_router(email.router, prefix=f"{api_prefix}/email", tags=["Email"])
+    app.include_router(setup.router, prefix=f"{api_prefix}/setup", tags=["Setup"])
+    app.include_router(quotas.router, prefix=f"{api_prefix}/quotas", tags=["Quotas"])
     # workflows_marketplace must precede workflows: avoids /{workflow_id} catch-all
     app.include_router(
         workflows_marketplace.router,
+        dependencies=[Depends(enforce_billing_access)],
         prefix=f"{api_prefix}/workflows/marketplace",
         tags=["Workflows Marketplace"],
     )
     app.include_router(
-        workflows.router, prefix=f"{api_prefix}/workflows", tags=["Workflows"]
+        workflows.router, dependencies=[Depends(enforce_billing_access)], prefix=f"{api_prefix}/workflows", tags=["Workflows"]
     )
     app.include_router(
-        instances.router, prefix=f"{api_prefix}/instances", tags=["Instances"]
+        instances.router, dependencies=[Depends(enforce_billing_access)], prefix=f"{api_prefix}/instances", tags=["Instances"]
     )
     app.include_router(
-        providers.router, prefix=f"{api_prefix}/providers", tags=["Providers"]
+        providers.router, dependencies=[Depends(enforce_billing_access)], prefix=f"{api_prefix}/providers", tags=["Providers"]
     )
     # Webhooks are mounted separately at /webhooks during app startup
-    app.include_router(queues.router, prefix=f"{api_prefix}/queues", tags=["Queues"])
+    app.include_router(queues.router, dependencies=[Depends(enforce_billing_access)], prefix=f"{api_prefix}/queues", tags=["Queues"])
     app.include_router(workers.router, prefix=f"{api_prefix}/workers", tags=["Workers"])
     app.include_router(
         notifications.router,
+        dependencies=[Depends(enforce_billing_access)],
         prefix=f"{api_prefix}/notifications",
         tags=["Notifications"],
     )
-    app.include_router(org_files.router, prefix=f"{api_prefix}", tags=["Files"])
+    app.include_router(org_files.router, dependencies=[Depends(enforce_billing_access)], prefix=f"{api_prefix}", tags=["Files"])
     app.include_router(
         system_health.router, prefix=f"{api_prefix}", tags=["Infrastructure"]
     )
@@ -112,23 +125,26 @@ def register_routers(app: FastAPI, api_prefix: str = "/api/v1") -> None:
         site_content.router, prefix=f"{api_prefix}/site-content", tags=["Site Content"]
     )
     app.include_router(
-        marketplace.router, prefix=f"{api_prefix}/marketplace", tags=["Marketplace"]
+        marketplace.router, dependencies=[Depends(enforce_billing_access)], prefix=f"{api_prefix}/marketplace", tags=["Marketplace"]
     )
     app.include_router(
-        packages.router, prefix=f"{api_prefix}/packages", tags=["Packages"]
+        packages.router, dependencies=[Depends(enforce_billing_access)], prefix=f"{api_prefix}/packages", tags=["Packages"]
     )
     app.include_router(
         prompts_marketplace.router,
+        dependencies=[Depends(enforce_billing_access)],
         prefix=f"{api_prefix}/prompts/marketplace",
         tags=["Prompts Marketplace"],
     )
     app.include_router(
         comfyui_marketplace.router,
+        dependencies=[Depends(enforce_billing_access)],
         prefix=f"{api_prefix}/comfyui/marketplace",
         tags=["ComfyUI Marketplace"],
     )
     app.include_router(
         prompts.router,
+        dependencies=[Depends(enforce_billing_access)],
         prefix=f"{api_prefix}/prompts",
         tags=["Prompts"],
     )

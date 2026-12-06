@@ -151,6 +151,34 @@ class AuthorizationError(DomainException):
     pass
 
 
+class QuotaExceededError(AuthorizationError):
+    """Raised when an organization is at a plan quota."""
+
+    def __init__(self, quota: str, limit: int, current: int, message: Optional[str] = None):
+        super().__init__(
+            message or f"The {quota} quota of {limit} is reached ({current} in use)",
+            code="QUOTA_EXCEEDED",
+            context={"quota": quota, "limit": limit, "current": current},
+        )
+        self.quota = quota
+        self.limit = limit
+        self.current = current
+
+
+class BillingAccessLockedError(AuthorizationError):
+    """Raised when an organization without a plan has run out its access grace."""
+
+    def __init__(self, message: str = "A plan is required to continue"):
+        super().__init__(message, code="BILLING_REQUIRED")
+
+
+class BillingProviderError(DomainException):
+    """The payment provider refused or failed a call."""
+
+    def __init__(self, message: str = "The payment provider could not complete the request"):
+        super().__init__(message, code="PROVIDER_ERROR")
+
+
 class PermissionDeniedError(AuthorizationError):
     """Specific permission failure for role-based checks."""
 

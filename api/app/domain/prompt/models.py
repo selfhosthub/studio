@@ -184,7 +184,7 @@ class Prompt(AggregateRoot):
 
     def validate_can_be_deleted(self, actor_id: Optional[uuid.UUID] = None) -> None:
         """Raises if the prompt is pending publish approval and the actor is not
-        its creator (only the owner may delete a pending submission — an admin
+        its creator (only the owner may delete a pending submission - an admin
         declines via reject, not delete)."""
         if self.publish_status == PromptPublishStatus.PENDING and actor_id != self.created_by:
             raise BusinessRuleViolation(
@@ -250,7 +250,7 @@ class Prompt(AggregateRoot):
     def assemble(self, variable_values: Dict[str, str]) -> List[Dict[str, str]]:
         """Assemble [{role, content}] messages from chunks. Variable resolution: builtins → variable defaults → variable_values.
 
-        Chunks bound to an empty variable are skipped (unless required, see below).
+        Every chunk renders; an empty required variable raises RequiredPromptVariableError.
         Consecutive chunks with the same role are merged into a single message.
 
         Built-ins: today_date (YYYY-MM-DD), today_datetime (YYYY-MM-DD HH:MM UTC). Both overridable.
@@ -261,9 +261,6 @@ class Prompt(AggregateRoot):
                 merged[var.name] = var.default
         merged.update(variable_values)
 
-        # Required-var guard. Silently dropping the chunk that uses an empty
-        # required var would yield a malformed prompt and hallucinated output.
-        # UI forms block this, but API-direct callers also go through here.
         missing = [v.name for v in self.variables if v.required and not merged.get(v.name)]
         if missing:
             raise RequiredPromptVariableError(missing)
@@ -272,10 +269,6 @@ class Prompt(AggregateRoot):
 
         role_lines: List[tuple[str, str]] = []
         for chunk in sorted_chunks:
-            if chunk.variable:
-                value = merged.get(chunk.variable, "")
-                if not value:
-                    continue
             role = chunk.role or "user"
             template = _jinja_env.from_string(chunk.text)
             text = template.render(merged)

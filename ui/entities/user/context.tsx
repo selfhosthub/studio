@@ -19,11 +19,13 @@ type UserContextType = {
   status: AuthStatus;
   mustChangePassword: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (firstName: string, lastName: string, email: string, password: string, planSlug?: string) => Promise<void>;
+  register: (firstName: string, lastName: string, email: string, password: string, planSlug?: string, annual?: boolean, turnstileToken?: string) => Promise<'verification_required' | void>;
+  signInWithTokens: (tokens: apiClient.SessionTokens, next?: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   isLoading: boolean;
   error: string | null;
+  errorCode: string | null;
 };
 
 // Create a context with default values to avoid undefined checks
@@ -33,10 +35,12 @@ export const UserContext = createContext<UserContextType>({
   mustChangePassword: false,
   login: async () => {},
   register: async () => {},
+  signInWithTokens: async () => {},
   logout: async () => {},
   refreshUser: async () => {},
   isLoading: false,
-  error: null
+  error: null,
+  errorCode: null,
 });
 
 export const UserProvider = ({ children }: { children: ReactNode }) => {
@@ -45,6 +49,7 @@ export const UserProvider = ({ children }: { children: ReactNode }) => {
   const [mustChangePassword, setMustChangePassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const router = useRouter();
   const { toast } = useToast();
 
@@ -129,6 +134,7 @@ export const UserProvider = ({ children }: { children: ReactNode }) => {
   const login = async (email: string, password: string) => {
     setIsLoading(true);
     setError(null);
+    setErrorCode(null);
 
     try {
       // Use real API
@@ -163,35 +169,48 @@ export const UserProvider = ({ children }: { children: ReactNode }) => {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Login failed. Please try again.';
       setError(message);
+      setErrorCode((error as { code?: string } | null)?.code ?? null);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const register = async (firstName: string, lastName: string, email: string, password: string, planSlug?: string) => {
+  const register = async (firstName: string, lastName: string, email: string, password: string, planSlug?: string, annual = false, turnstileToken?: string) => {
     setIsLoading(true);
     setError(null);
 
     try {
       // Call registration API with optional plan
-      const response = await apiClient.register(firstName, lastName, email, password, planSlug);
+      const response = await apiClient.register(firstName, lastName, email, password, planSlug, annual, turnstileToken);
 
-      // Store the session-pointer token, then hydrate from /users/me (DB truth).
-      apiClient.storeAuth(response.access_token, response.refresh_token);
-      const profile = await apiClient.getCurrentUserProfile();
-      const userData = apiClient.profileToUser(profile);
-      apiClient.cacheUser(userData);
-
-      setUser(userData);
-      setStatus('authenticated');
-
-      // Redirect to branding setup for new organization
-      router.push('/organization/manage/branding?welcome=true');
+      // With email on, the account waits until its address is confirmed from the mailed link.
+      if (response.verification_required || !response.access_token || !response.refresh_token) {
+        return 'verification_required';
+      }
+      await signInWithTokens({ ...response, access_token: response.access_token, refresh_token: response.refresh_token, token_type: 'bearer' });
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Registration failed. Please try again.');
     } finally {
       setIsLoading(false);
     }
+  };
+
+  // Stores a new session, hydrates the user, then opens checkout or the next page.
+  const signInWithTokens = async (tokens: apiClient.SessionTokens, next = '/organization/manage/branding?welcome=true') => {
+    apiClient.storeAuth(tokens.access_token, tokens.refresh_token);
+    const profile = await apiClient.getCurrentUserProfile();
+    const userData = apiClient.profileToUser(profile);
+    apiClient.cacheUser(userData);
+
+    setUser(userData);
+    setStatus('authenticated');
+
+    // A paid plan sends the new organization to the provider's checkout first.
+    if (tokens.checkout_url) {
+      window.location.assign(tokens.checkout_url);
+      return;
+    }
+    router.push(next);
   };
 
   const logout = async () => {
@@ -215,7 +234,7 @@ export const UserProvider = ({ children }: { children: ReactNode }) => {
   };
 
   return (
-    <UserContext.Provider value={{ user, status, mustChangePassword, login, register, logout, refreshUser, isLoading, error }}>
+    <UserContext.Provider value={{ user, status, mustChangePassword, login, register, signInWithTokens, logout, refreshUser, isLoading, error, errorCode }}>
       {children}
     </UserContext.Provider>
   );

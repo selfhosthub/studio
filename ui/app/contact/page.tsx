@@ -4,10 +4,12 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Navbar, Footer, PageVisibilityGuard } from '@/widgets/layout';
+import { Navbar, Footer, PageHero, PageVisibilityGuard } from '@/widgets/layout';
 import { Mail, MapPin, Phone, MessageSquare } from 'lucide-react';
 import { useBranding } from '@/entities/organization';
 import { getPublicContact, submitPublicContact, type PublicContactInfo } from '@/shared/api';
+import { useRegistrationSettings } from '@/entities/registration';
+import { TurnstileWidget } from '@/features/turnstile';
 
 export default function ContactPage() {
   const { branding } = useBranding();
@@ -22,6 +24,10 @@ export default function ContactPage() {
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitStatus, setSubmitStatus] = useState<'idle' | 'success' | 'error'>('idle');
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const { turnstileSiteKey } = useRegistrationSettings();
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileReset, setTurnstileReset] = useState(0);
 
   useEffect(() => {
     // Fetch organization contact details from API
@@ -52,7 +58,7 @@ export default function ContactPage() {
     setSubmitStatus('idle');
 
     try {
-      await submitPublicContact(formData);
+      await submitPublicContact({ ...formData, turnstile_token: turnstileToken ?? undefined });
       setSubmitStatus('success');
       setFormData({
         name: '',
@@ -63,8 +69,12 @@ export default function ContactPage() {
       });
     } catch (error) {
       console.error('Form submission error:', error);
+      const reason = error instanceof Error && !error.message.startsWith('API error') ? error.message : null;
+      setSubmitError(reason);
       setSubmitStatus('error');
     } finally {
+      // A token is spent by one submit
+      setTurnstileReset((n) => n + 1);
       setIsSubmitting(false);
     }
   };
@@ -77,16 +87,7 @@ export default function ContactPage() {
       <Navbar />
 
       {/* Hero Section */}
-      <section className="bg-gradient-to-r from-blue-600 to-indigo-700 text-white py-20">
-        <div className="container mx-auto px-4">
-          <div className="max-w-4xl mx-auto text-center">
-            <h1 className="text-5xl font-bold mb-6">Get in Touch</h1>
-            <p className="text-xl">
-              Have a question or want to learn more? We&apos;d love to hear from you.
-            </p>
-          </div>
-        </div>
-      </section>
+      <PageHero headline="Get in Touch" subtext="Have a question or want to learn more? We'd love to hear from you." />
 
       {/* Contact Content */}
       <section className="py-20">
@@ -246,13 +247,17 @@ export default function ContactPage() {
 
                 {submitStatus === 'error' && (
                   <div className="alert alert-error">
-                    Sorry, there was an error sending your message. Please try again.
+                    {submitError || <>Sorry, there was an error sending your message. Please try again.</>}
                   </div>
+                )}
+
+                {turnstileSiteKey && (
+                  <TurnstileWidget siteKey={turnstileSiteKey} onToken={setTurnstileToken} resetKey={turnstileReset} />
                 )}
 
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || Boolean(turnstileSiteKey && !turnstileToken)}
                   className="btn-primary w-full py-3 px-6"
                 >
                   {isSubmitting ? 'Sending...' : 'Send Message'}

@@ -61,9 +61,10 @@ export default function OrganizationLayout({
       baseTabs.push({ id: 'users', label: 'Users', path: `/organizations/${orgId}/users` });
     }
 
-    // Branding is super-admin only
+    // Branding and billing are super-admin only
     if (isSuperAdmin) {
       baseTabs.push({ id: 'branding', label: 'Branding', path: `/organizations/${orgId}/branding` });
+      baseTabs.push({ id: 'billing', label: 'Billing', path: `/organizations/${orgId}/billing` });
     }
 
     return baseTabs;

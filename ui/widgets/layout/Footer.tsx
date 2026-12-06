@@ -2,10 +2,12 @@
 
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useBranding } from '@/entities/organization';
 import { usePageVisibility } from '@/entities/page-visibility';
+import { getPublicPlans } from '@/shared/api';
 interface FooterProps {
   className?: string;
 }
@@ -17,6 +19,21 @@ const Divider = () => (
 const Footer = ({ className = '' }: FooterProps) => {
   const { branding } = useBranding();
   const { visibility } = usePageVisibility();
+  const [showPricing, setShowPricing] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    // Shows the Pricing link only when billing offers at least one plan.
+    void (async () => {
+      try {
+        const data = await getPublicPlans();
+        if (active) setShowPricing(data.billing_enabled && data.plans.length > 0);
+      } catch {
+        if (active) setShowPricing(false);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
 
   return (
     <>
@@ -47,11 +64,12 @@ const Footer = ({ className = '' }: FooterProps) => {
 
             {/* Inline links with pipe dividers between sections */}
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-secondary">
-              {/* Product section */}
-              <Link href="/features" prefetch={false} className="hover:text-primary">Features</Link>
+              {showPricing && (
+                <Link href="/pricing" prefetch={false} className="hover:text-primary">Pricing</Link>
+              )}
 
               {/* Divider before Resources */}
-              {(visibility.docs || visibility.support) && <Divider />}
+              {showPricing && (visibility.docs || visibility.support) && <Divider />}
 
               {/* Resources section */}
               {visibility.docs && (
@@ -62,7 +80,7 @@ const Footer = ({ className = '' }: FooterProps) => {
               )}
 
               {/* Divider before Company */}
-              {(visibility.about || visibility.contact) && <Divider />}
+              {(showPricing || visibility.docs || visibility.support) && (visibility.about || visibility.contact) && <Divider />}
 
               {/* Company section */}
               {visibility.about && (
@@ -73,7 +91,8 @@ const Footer = ({ className = '' }: FooterProps) => {
               )}
 
               {/* Divider before Legal */}
-              {(visibility.terms || visibility.privacy || visibility.compliance) && <Divider />}
+              {(showPricing || visibility.docs || visibility.support || visibility.about || visibility.contact) &&
+                (visibility.terms || visibility.privacy || visibility.compliance) && <Divider />}
 
               {/* Legal section */}
               {visibility.terms && (
@@ -110,12 +129,14 @@ const Footer = ({ className = '' }: FooterProps) => {
                 )}
               </div>
 
-              <div>
-                <h4 className="font-semibold mb-4">Product</h4>
-                <ul className="space-y-2">
-                  <li><Link href="/features" prefetch={false} className="text-secondary hover:text-primary transition-colors">Features</Link></li>
-                </ul>
-              </div>
+              {showPricing && (
+                <div>
+                  <h4 className="font-semibold mb-4">Product</h4>
+                  <ul className="space-y-2">
+                    <li><Link href="/pricing" prefetch={false} className="text-secondary hover:text-primary transition-colors">Pricing</Link></li>
+                  </ul>
+                </div>
+              )}
 
               <div>
                 <h4 className="font-semibold mb-4">Resources</h4>

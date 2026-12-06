@@ -3,7 +3,7 @@
 
 import uuid
 import logging
-from typing import Any, Dict, Optional
+from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from app.domain.instance.models import Instance, InstanceStatus
 from app.domain.instance.repository import InstanceRepository
@@ -30,6 +30,10 @@ from app.application.services.instance.helpers import (
 logger = logging.getLogger(__name__)
 
 
+if TYPE_CHECKING:
+    from app.application.services.quota_service import QuotaService
+
+
 class LifecycleService:
     def __init__(
         self,
@@ -39,7 +43,9 @@ class LifecycleService:
         event_bus: EventBus,
         provider_repository: ProviderRepository,
         credential_repository: ProviderCredentialRepository,
+        quota_service: Optional["QuotaService"] = None,
     ):
+        self.quota_service = quota_service
         self.instance_repository = instance_repository
         self.step_execution_repository = step_execution_repository
         self.workflow_repository = workflow_repository
@@ -216,6 +222,8 @@ class LifecycleService:
             )
 
         instance.start()
+        if self.quota_service is not None:
+            await self.quota_service.reserve_execution(instance.organization_id, instance.id)
         instance = await self.instance_repository.update(instance)
         await self._publish_events(instance)
 

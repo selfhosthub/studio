@@ -141,6 +141,17 @@ Replica counts. Read from `.env` and used to render `docker-compose.override.yml
 | `SHS_WHISPER_MODEL` | `base` | Whisper model for subtitle transcription: `tiny`, `base`, `small`, `medium`, `large`, `turbo`. |
 | `HF_HOME` | - | HuggingFace model cache directory. Docker audio workers set this to `$WORKSPACE_HOST/models/huggingface`. |
 
+### Billing
+
+Studio charges the organizations on a deployment through the operator's own Stripe account. The three Stripe values live only here, never in the database or the UI. A super admin can switch billing on under Settings -> Billing once all three are set; with billing on and one missing, the API refuses to boot.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `SHS_STRIPE_SECRET_KEY` | - | Stripe secret key (`sk_live_...` or `sk_test_...`). |
+| `SHS_STRIPE_WEBHOOK_SECRET` | - | Signing secret of the Stripe webhook endpoint that points at `<api>/api/v1/webhooks/stripe` (`whsec_...`). |
+| `SHS_STRIPE_PUBLISHABLE_KEY` | - | Stripe publishable key (`pk_live_...` or `pk_test_...`). |
+| `SHS_BILLING_RECONCILE_INTERVAL_SECONDS` | `900` | How often the API reads every open subscription back from Stripe and ends expired manual plans. Minimum 60. |
+
 ### Logging
 
 | Variable | Default | Description |

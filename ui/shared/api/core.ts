@@ -12,6 +12,9 @@ import {
   RefreshResponse,
 } from './auth';
 
+export const BILLING_REQUIRED = 'BILLING_REQUIRED';
+export const BILLING_REQUIRED_EVENT = 'billing-required';
+
 let isRefreshing = false;
 let refreshPromise: Promise<RefreshResponse | null> | null = null;
 
@@ -77,15 +80,23 @@ export async function apiRequest<T>(
     }
 
     let errorMessage = `API error: ${response.status}`;
+    let errorCode: string | undefined;
 
     const contentType = response.headers.get('content-type') ?? '';
     if (contentType.includes('application/json')) {
-      const error = await response.json() as APIError;
+      const error = await response.json() as APIError & { code?: string };
       errorMessage = formatErrorDetail(error.detail) ?? errorMessage;
+      errorCode = error.code;
     }
 
-    const apiError = new Error(errorMessage) as Error & { status: number };
+    // An organization locked for want of a plan: the access guard routes it to billing.
+    if (response.status === 403 && errorCode === BILLING_REQUIRED && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(BILLING_REQUIRED_EVENT));
+    }
+
+    const apiError = new Error(errorMessage) as Error & { status: number; code?: string };
     apiError.status = response.status;
+    apiError.code = errorCode;
     throw apiError;
   }
 

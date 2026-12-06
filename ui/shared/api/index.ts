@@ -1,6 +1,13 @@
 // ui/shared/api/index.ts
 
-export { apiRequest, apiFetchBlob, publicApiRequest, getToken } from './core';
+export {
+  apiRequest,
+  apiFetchBlob,
+  publicApiRequest,
+  getToken,
+  BILLING_REQUIRED,
+  BILLING_REQUIRED_EVENT,
+} from './core';
 
 export { getServerApiUrl, serverApiFetch } from './server';
 
@@ -22,8 +29,15 @@ export {
   isOAuthSupported,
   startOAuthFlow,
   refreshOAuthTokens,
+  requestPasswordReset,
+  resetPassword,
+  resendVerification,
+  verifyEmail,
+  acceptInvite,
+  AuthRequestError,
   type LoginResponse,
   type RegisterResponse,
+  type SessionTokens,
   type RefreshResponse,
   type OAuthProviderInfo,
   type OAuthProvidersResponse,
@@ -43,6 +57,7 @@ export {
   createAndInviteUser,
   addOrganizationMember,
   removeOrganizationMember,
+  resendMemberInvite,
   type UserProfile,
   type ChangePasswordResponse,
 } from './users';
@@ -367,6 +382,12 @@ export {
   getPublicComplianceSettings,
   getPublicDocsCatalog,
   getPublicPricingPlans,
+  getPublicPageSettings,
+  type PublicPageSettings,
+  type PageWidth,
+  type PublicPageSummary,
+  type PublicPage,
+  type PageHeroContent,
   type PublicSiteContent,
   type PublicBranding,
   type PublicRegistrationSettings,
@@ -382,3 +403,7 @@ export {
   type ProviderDocInfo,
   type ProviderDocsList,
 } from './public';
+
+export * from './billing';
+export * from './email';
+export * from './setup';

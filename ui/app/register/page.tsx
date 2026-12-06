@@ -2,13 +2,18 @@
 
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { STORAGE_KEYS } from '@/shared/lib/constants';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useUser } from '@/entities/user';
 import { useRegistrationSettings } from '@/entities/registration';
+import { TurnstileWidget } from '@/features/turnstile';
 import { usePageVisibility } from '@/entities/page-visibility';
+import { getPublicPlans, resendVerification, type PublicPlans } from '@/shared/api';
+import { LoadingState } from '@/shared/ui';
+import { useComplianceSettings, formatDisclosure } from '@/features/compliance';
+import { annualPricing, formatPlanPrice, formatPrice, intervalWord, isPaidPlan, signupPlans } from '@/features/billing';
 
 function RegisterContent() {
   const [formData, setFormData] = useState({
@@ -20,14 +25,61 @@ function RegisterContent() {
     agreeToTerms: false,
   });
   const { register, isLoading, error, status, user } = useUser();
-  const { allowRegistration, isLoading: regLoading } = useRegistrationSettings();
+  const { allowRegistration, turnstileSiteKey, isLoading: regLoading } = useRegistrationSettings();
   const { visibility, isLoading: visibilityLoading } = usePageVisibility();
   // The agreement shows only for legal pages that are published
   const showTerms = !visibilityLoading && visibility.terms;
   const showPrivacy = !visibilityLoading && visibility.privacy;
   const legalLabel = [showTerms && 'Terms of Service', showPrivacy && 'Privacy Policy'].filter(Boolean).join(' and ');
   const [formErrors, setFormErrors] = useState<{[key: string]: string}>({});
+  const [checkEmail, setCheckEmail] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const [resent, setResent] = useState(false);
+  const [resendError, setResendError] = useState<string | null>(null);
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const planSlug = searchParams.get('plan');
+  const wantsAnnual = searchParams.get('billing') === 'annual';
+  const [publicPlans, setPublicPlans] = useState<PublicPlans | null>(null);
+  const [plansLoaded, setPlansLoaded] = useState(false);
+  const { settings: compliance } = useComplianceSettings();
+
+  useEffect(() => {
+    let active = true;
+    // IIFE so the deferred setState is not read as a synchronous set.
+    void (async () => {
+      try {
+        const data = await getPublicPlans();
+        if (active) setPublicPlans(data);
+      } catch {
+        if (active) setPublicPlans(null);
+      } finally {
+        if (active) setPlansLoaded(true);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  const trialDays = publicPlans?.trials_enabled ? publicPlans.trial_days : 0;
+  const offeredPlans = signupPlans(publicPlans);
+  const selectedPlan = offeredPlans.find((plan) => plan.slug === planSlug);
+  // With plans on offer, a visitor picks one on the pricing page before creating an account.
+  const needsPlan = offeredPlans.length > 0 && !selectedPlan && status !== 'authenticated';
+
+  useEffect(() => {
+    if (plansLoaded && needsPlan && !regLoading && allowRegistration) router.replace('/pricing');
+  }, [plansLoaded, needsPlan, regLoading, allowRegistration, router]);
+  const annual = wantsAnnual && selectedPlan ? annualPricing(selectedPlan) : null;
+  const disclosure =
+    selectedPlan && isPaidPlan(selectedPlan) && compliance.rosca_enabled
+      ? formatDisclosure(compliance.registration_disclosure, {
+          plan_name: selectedPlan.name,
+          price: formatPrice(annual ? annual.annualCents : selectedPlan.price_cents, selectedPlan.currency),
+          interval: annual ? 'year' : intervalWord(selectedPlan.interval),
+          trial_days: trialDays,
+        })
+      : null;
 
   // Note: Don't redirect authenticated users here - the UserContext's register()
   // function handles the redirect to branding page after successful registration.
@@ -92,7 +144,24 @@ function RegisterContent() {
       return;
     }
 
-    await register(formData.firstName, formData.lastName, formData.email, formData.password);
+    const result = await register(
+      formData.firstName, formData.lastName, formData.email, formData.password, selectedPlan?.slug, annual !== null,
+      turnstileToken ?? undefined,
+    );
+    if (result === 'verification_required') setCheckEmail(formData.email.trim());
+    // A token is spent by one submit, so a failed one needs a fresh check
+    else setTurnstileReset((n) => n + 1);
+  };
+
+  // Mails the confirmation link again; the answer is the same whether or not it was sent.
+  const resend = async () => {
+    if (!checkEmail) return;
+    try {
+      await resendVerification(checkEmail);
+      setResent(true);
+    } catch (err) {
+      setResendError(err instanceof Error ? err.message : 'Could not send the email.');
+    }
   };
 
   const handleLogout = () => {
@@ -116,6 +185,14 @@ function RegisterContent() {
             Sign in to an existing account
           </Link>
         </div>
+      </div>
+    );
+  }
+
+  if (!plansLoaded || needsPlan) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-card">
+        <LoadingState message={plansLoaded ? 'Taking you to plans and pricing...' : 'Loading...'} />
       </div>
     );
   }
@@ -158,6 +235,23 @@ function RegisterContent() {
           <div className="max-w-md mx-auto">
             <h2 className="text-3xl font-bold text-primary mb-8">Create an Account</h2>
 
+            {selectedPlan && (
+              <div className="mb-6 card p-4 flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm text-secondary">Selected plan</p>
+                  <p className="font-semibold text-primary">
+                    {selectedPlan.name}{' '}
+                    <span className="text-secondary font-normal">
+                      {annual ? `${formatPrice(annual.annualCents, selectedPlan.currency)} / year` : formatPlanPrice(selectedPlan)}
+                    </span>
+                  </p>
+                </div>
+                <Link href="/pricing" className="text-info text-sm font-semibold hover:underline">
+                  Change plan
+                </Link>
+              </div>
+            )}
+
             {/* Show message if user is already logged in */}
             {status === 'authenticated' && user && (
               <div className="mb-6 bg-info-subtle border border-info text-info px-4 py-3 rounded-lg">
@@ -185,8 +279,25 @@ function RegisterContent() {
               </div>
             )}
 
+            {checkEmail && (
+              <div className="mb-6 space-y-3">
+                <h2 className="text-xl font-semibold text-primary">Check your email</h2>
+                <p className="text-secondary">
+                  We sent a link to <strong>{checkEmail}</strong>. Open it to confirm your address and finish creating your account. The link works for 48 hours.
+                </p>
+                <p className="text-sm text-muted">
+                  {resendError ?? (resent ? 'A new link is on its way.' : 'No email? Check your spam folder, or ')}
+                  {!resent && !resendError && (
+                    <button type="button" className="link font-semibold" onClick={resend}>
+                      send it again
+                    </button>
+                  )}
+                </p>
+              </div>
+            )}
+
             {/* Only show the form if user is not authenticated */}
-            {status !== 'authenticated' && (
+            {status !== 'authenticated' && !checkEmail && (
               <form onSubmit={handleSubmit}>
                 <div className="mb-6">
                   <label htmlFor="firstName" className="block text-sm font-medium text-secondary mb-2">
@@ -297,9 +408,17 @@ function RegisterContent() {
                 </div>
                 )}
 
+                {disclosure && (
+                  <p className="mb-6 text-sm text-secondary" data-testid="subscription-disclosure">{disclosure}</p>
+                )}
+
+                {turnstileSiteKey && (
+                  <TurnstileWidget siteKey={turnstileSiteKey} onToken={setTurnstileToken} resetKey={turnstileReset} />
+                )}
+
                 <button
                   type="submit"
-                  disabled={isLoading}
+                  disabled={isLoading || Boolean(turnstileSiteKey && !turnstileToken)}
                   className={`w-full btn-primary py-3 rounded-lg font-semibold transition duration-300 ${
                     isLoading ? 'opacity-70 cursor-not-allowed' : ''
                   }`}
@@ -309,7 +428,7 @@ function RegisterContent() {
               </form>
             )}
 
-            <div className="mt-8 text-center">
+            <div className="mt-8 text-center space-y-2">
               <p className="text-secondary">
                 Already have an account?{' '}
                 <Link href="/login" className="text-info font-semibold hover:underline">
@@ -325,5 +444,9 @@ function RegisterContent() {
 }
 
 export default function Register() {
-  return <RegisterContent />;
+  return (
+    <Suspense fallback={null}>
+      <RegisterContent />
+    </Suspense>
+  );
 }

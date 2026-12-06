@@ -6,6 +6,7 @@ import logging
 from typing import Any, Dict, List, Optional
 
 from app.domain.organization.repository import OrganizationRepository, UserRepository
+from app.domain.site_content.pages import PAGES_ROW
 from app.domain.site_content.repository import SiteContentRepository
 
 logger = logging.getLogger(__name__)
@@ -92,11 +93,37 @@ class PublicContentService:
     # ------------------------------------------------------------------
 
     async def get_site_content(self, page_id: str) -> Dict[str, Any]:
-        """Return content dict for a page. Empty dict if not configured."""
+        """Return content dict for a page. Empty dict if not configured; custom pages are read through list_pages and get_page."""
+        if page_id == PAGES_ROW:
+            return {"page_id": page_id, "content": {}}
         content = await self._site_content_repo.get_by_page_id(page_id)
         if not content:
             return {"page_id": page_id, "content": {}}
         return {"page_id": content.page_id, "content": content.content}
+
+    async def _published_pages(self) -> List[Dict[str, Any]]:
+        content = await self._site_content_repo.get_by_page_id(PAGES_ROW)
+        pages = (content.content or {}).get("pages", []) if content else []
+        return [p for p in pages if isinstance(p, dict) and p.get("published", True)]
+
+    async def get_page_settings(self) -> Dict[str, Any]:
+        """Published pages for the navbar, the page button colors and the published home page's address."""
+        content = await self._site_content_repo.get_by_page_id(PAGES_ROW)
+        data = (content.content or {}) if content else {}
+        published = await self._published_pages()
+        home = data.get("home_slug")
+        return {
+            "pages": [
+                {"slug": p["slug"], "title": p["title"], "show_in_nav": bool(p.get("show_in_nav"))} for p in published
+            ],
+            "button_color": data.get("button_color"),
+            "button_text_color": data.get("button_text_color"),
+            "home_slug": home if any(p.get("slug") == home for p in published) else None,
+        }
+
+    async def get_page(self, slug: str) -> Optional[Dict[str, Any]]:
+        """A published custom page by its address, or None."""
+        return next((p for p in await self._published_pages() if p.get("slug") == slug), None)
 
     async def get_contact_info(self) -> Dict[str, Optional[str]]:
         """Return contact info from the 'contact' site content page."""

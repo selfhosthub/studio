@@ -17,11 +17,17 @@ export default function SettingsLayout({
   const baseTabs = [
     { id: 'profile', label: 'Profile', path: '/settings/profile' },
     { id: 'account', label: 'Account', path: '/settings/account' },
+    { id: 'notifications', label: 'Notifications', path: '/settings/notifications' },
   ];
 
-  // Add Site Content tab for super_admin users
+  // Add Site Content, Billing and Email tabs for super_admin users
   const tabs = user?.role === 'super_admin'
-    ? [...baseTabs, { id: 'site', label: 'Site Content', path: '/settings/site' }]
+    ? [
+        ...baseTabs,
+        { id: 'site', label: 'Site Content', path: '/settings/site' },
+        { id: 'billing', label: 'Billing', path: '/settings/billing' },
+        { id: 'email', label: 'Email', path: '/settings/email' },
+      ]
     : baseTabs;
 
   return (

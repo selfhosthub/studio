@@ -238,7 +238,24 @@ class Settings(BaseSettings):
 
     MAINTENANCE_MODE: bool = Field(default=False)
 
+    # Billing: the operator's Stripe account. All three must be present before
+    # billing can be switched on; nothing here is ever stored in the database.
+    STRIPE_SECRET_KEY: Optional[str] = Field(default=None)
+    STRIPE_WEBHOOK_SECRET: Optional[str] = Field(default=None)
+    STRIPE_PUBLISHABLE_KEY: Optional[str] = Field(default=None)
+    BILLING_RECONCILE_INTERVAL_SECONDS: int = Field(default=900, ge=60)
+
+    # Email: how often the outbox is delivered. SMTP itself is set on the super-admin Email page.
+    EMAIL_DELIVERY_INTERVAL_SECONDS: int = Field(default=30, ge=5)
+
     # ── Derived ──────────────────────────────────────────────────────────
+
+    @property
+    def stripe_configured(self) -> bool:
+        """True when every Stripe setting is present."""
+        return bool(
+            self.STRIPE_SECRET_KEY and self.STRIPE_WEBHOOK_SECRET and self.STRIPE_PUBLISHABLE_KEY
+        )
 
     @property
     def external_api_base(self) -> str:

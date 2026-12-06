@@ -23,6 +23,8 @@ from app.application.services.workflow_slug_resolution import (
     is_slug,
     resolve_step_slugs,
 )
+from app.domain.billing.models import QuotaName
+from app.application.services.quota_service import QuotaService
 from app.domain.common.exceptions import BusinessRuleViolation
 from app.domain.common.value_objects import PromptSource, StepConfig, Visibility
 from app.domain.provider.repository import ProviderRepository
@@ -102,11 +104,13 @@ class WorkflowService:
         event_bus: EventBus,
         provider_repository: Optional[ProviderRepository] = None,
         organization_secret_repository: Optional[OrganizationSecretRepository] = None,
+        quota_service: Optional[QuotaService] = None,
     ):
         self.workflow_repository = workflow_repository
         self.event_bus = event_bus
         self.provider_repository = provider_repository
         self.organization_secret_repository = organization_secret_repository
+        self.quota_service = quota_service
 
     async def _get_workflow_or_raise(self, workflow_id: uuid.UUID) -> Workflow:
         workflow = await self.workflow_repository.get_by_id(workflow_id)
@@ -279,6 +283,9 @@ class WorkflowService:
             raise DuplicateEntityError(
                 entity_type="Workflow", field="name", value=command.name
             )
+
+        if self.quota_service is not None:
+            await self.quota_service.check(command.organization_id, QuotaName.WORKFLOWS)
 
         # Pin provider versions and convert steps dict to StepConfig if provided
         raw_steps = command.steps
