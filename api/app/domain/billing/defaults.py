@@ -16,11 +16,9 @@ _PLANS = (
     ("team", "Team", 9900, 25, None, 50_000, 250 * _GB, None, "More people and runs for a larger team"),
 )
 
-DEFAULT_PLAN_SLUG = "free"
-
 
 def default_plans() -> List[BillingPlan]:
-    """Fresh, disabled copies of the base plans; Free is the default plan."""
+    """Fresh, disabled copies of the base plans; Free is the $0 plan."""
     return [
         BillingPlan(
             name=name,
@@ -37,7 +35,6 @@ def default_plans() -> List[BillingPlan]:
                 max_providers=providers,
             ),
             is_active=False,
-            is_default=slug == DEFAULT_PLAN_SLUG,
             sort_order=order,
         )
         for order, (slug, name, price, users, workflows, runs, storage, providers, description) in enumerate(_PLANS)

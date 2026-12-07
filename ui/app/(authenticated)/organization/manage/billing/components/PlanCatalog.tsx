@@ -3,7 +3,7 @@
 'use client';
 
 import type { BillingPlan } from '@/shared/api';
-import { formatPlanPrice, isPaidPlan, planQuotaLines, trialText, type UsageName } from '@/features/billing';
+import { formatPlanPrice, isPaidPlan, planQuotaLines, planTrialDays, trialText, type UsageName } from '@/features/billing';
 
 interface PlanCatalogProps {
   title: string;
@@ -11,7 +11,6 @@ interface PlanCatalogProps {
   actionLabel: string;
   busyLabel?: string;
   currentPlanId: string | null;
-  trialDays: number | null;
   busyPlanId: string | null;
   onChoose: (plan: BillingPlan) => void;
   name?: UsageName;
@@ -23,7 +22,6 @@ export default function PlanCatalog({
   actionLabel,
   busyLabel = 'Opening checkout...',
   currentPlanId,
-  trialDays,
   busyPlanId,
   onChoose,
   name,
@@ -43,8 +41,8 @@ export default function PlanCatalog({
                 {isCurrent && <span className="badge badge-info">Current plan</span>}
               </div>
               <p className="text-xl font-bold text-primary">{formatPlanPrice(plan)}</p>
-              {trialDays !== null && isPaidPlan(plan) && plan.interval !== 'one_time' && (
-                <p className="text-sm text-success">{trialText(trialDays)}</p>
+              {!isPaidPlan(plan) && planTrialDays(plan) !== null && (
+                <p className="text-sm text-success">{trialText(planTrialDays(plan) as number)}</p>
               )}
               {plan.description && <p className="text-sm text-secondary mt-2">{plan.description}</p>}
               <ul className="text-sm text-secondary mt-3 space-y-1 flex-grow">

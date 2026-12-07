@@ -9,7 +9,7 @@ export interface BillingPlanFormDefaults {
   currency: string;
   interval: 'monthly' | 'yearly' | 'one_time';
   isActive: boolean;
-  isDefault: boolean;
+  trialDays: string;
   sortOrder: string;
 }
 
@@ -19,7 +19,7 @@ export const BILLING_PLAN_FORM_DEFAULTS: BillingPlanFormDefaults = {
   currency: 'usd',
   interval: 'monthly',
   isActive: true,
-  isDefault: false,
+  trialDays: '',
   sortOrder: '0',
 };
 

@@ -89,9 +89,7 @@ class SQLAlchemyBillingSettingsRepository(BillingSettingsRepository):
         return BillingSettings(
             id=model.id,
             enabled=model.enabled,
-            free_plan_enabled=model.free_plan_enabled,
-            trials_enabled=model.trials_enabled,
-            trial_days=model.trial_days,
+            enabled_at=model.enabled_at,
             quota_grace_hours=model.quota_grace_hours,
             access_grace_days=model.access_grace_days,
             pricing_banner_title=model.pricing_banner_title,
@@ -101,6 +99,7 @@ class SQLAlchemyBillingSettingsRepository(BillingSettingsRepository):
             run_rollover=RunRollover(model.run_rollover),
             run_rollover_cap=model.run_rollover_cap,
             run_pack_expiry_months=model.run_pack_expiry_months,
+            portal_configuration_id=model.portal_configuration_id,
             updated_by=model.updated_by,
             created_at=model.created_at,
             updated_at=model.updated_at,
@@ -123,9 +122,7 @@ class SQLAlchemyBillingSettingsRepository(BillingSettingsRepository):
             model = BillingSettingsModel(id=settings.id)
             self.session.add(model)
         model.enabled = settings.enabled
-        model.free_plan_enabled = settings.free_plan_enabled
-        model.trials_enabled = settings.trials_enabled
-        model.trial_days = settings.trial_days
+        model.enabled_at = settings.enabled_at
         model.quota_grace_hours = settings.quota_grace_hours
         model.access_grace_days = settings.access_grace_days
         model.pricing_banner_title = settings.pricing_banner_title
@@ -135,6 +132,7 @@ class SQLAlchemyBillingSettingsRepository(BillingSettingsRepository):
         model.run_rollover = settings.run_rollover.value
         model.run_rollover_cap = settings.run_rollover_cap
         model.run_pack_expiry_months = settings.run_pack_expiry_months
+        model.portal_configuration_id = settings.portal_configuration_id
         model.updated_by = settings.updated_by
         await self.session.commit()
         return self._to_domain(model)
@@ -157,7 +155,7 @@ class SQLAlchemyBillingPlanRepository(BillingPlanRepository):
             interval=BillingInterval(model.interval),
             quotas=PlanQuotas(**(model.quotas or {})),
             is_active=model.is_active,
-            is_default=model.is_default,
+            trial_days=model.trial_days,
             sort_order=model.sort_order,
             provider_product_id=model.provider_product_id,
             provider_price_id=model.provider_price_id,
@@ -184,7 +182,7 @@ class SQLAlchemyBillingPlanRepository(BillingPlanRepository):
         model.interval = plan.interval.value
         model.quotas = plan.quotas.model_dump()
         model.is_active = plan.is_active
-        model.is_default = plan.is_default
+        model.trial_days = plan.trial_days
         model.sort_order = plan.sort_order
         model.provider_product_id = plan.provider_product_id
         model.provider_price_id = plan.provider_price_id
@@ -215,11 +213,11 @@ class SQLAlchemyBillingPlanRepository(BillingPlanRepository):
         model = result.scalars().first()
         return self._to_domain(model) if model else None
 
-    async def get_default(self) -> Optional[BillingPlan]:
+    async def get_free(self) -> Optional[BillingPlan]:
         result = await self.session.execute(
             select(BillingPlanModel)
-            .where(BillingPlanModel.is_default.is_(True))
             .where(BillingPlanModel.is_active.is_(True))
+            .where(BillingPlanModel.price_cents == 0)
             .where(BillingPlanModel.kind == PlanKind.PLAN.value)
             .order_by(BillingPlanModel.sort_order)
             .limit(1)
@@ -375,16 +373,18 @@ class SQLAlchemySubscriptionRepository(SubscriptionRepository):
         model = result.scalar_one_or_none()
         return self._to_domain(model) if model else None
 
-    async def latest_base_plan_id(self, organization_id: uuid.UUID) -> Optional[uuid.UUID]:
+    async def latest_base_subscription(self, organization_id: uuid.UUID) -> Optional[Subscription]:
         result = await self.session.execute(
-            select(SubscriptionModel.plan_id)
+            select(SubscriptionModel)
             .join(BillingPlanModel, BillingPlanModel.id == SubscriptionModel.plan_id)
             .where(SubscriptionModel.organization_id == organization_id)
             .where(BillingPlanModel.kind == PlanKind.PLAN.value)
+            .where(SubscriptionModel.status != SubscriptionStatus.INCOMPLETE.value)
             .order_by(SubscriptionModel.started_at.desc())
             .limit(1)
         )
-        return result.scalar_one_or_none()
+        model = result.scalar_one_or_none()
+        return self._to_domain(model) if model else None
 
     async def page_open(self, query: OpenSubscriptionQuery) -> Tuple[List[OpenSubscriptionRow], int]:
         matching = (

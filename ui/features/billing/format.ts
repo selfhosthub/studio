@@ -38,18 +38,29 @@ export function formatPrice(cents: number, currency: string): string {
 // True when the plan costs money.
 export const isPaidPlan = (plan: BillingPlan): boolean => plan.price_cents > 0;
 
+export const FREE = 'Free';
+
+// The plan's trial days when it has a trial: a free plan's free window, or a paid recurring plan's trial on checkout.
+export function planTrialDays(plan: BillingPlan): number | null {
+  if (plan.kind !== 'plan' || !plan.trial_days || plan.trial_days <= 0) return null;
+  if (isPaidPlan(plan) && plan.interval === 'one_time') return null;
+  return plan.trial_days;
+}
+
 // Names the billing interval in words.
 export const intervalWord = (interval: string): string => INTERVAL_WORDS[interval] ?? interval;
 
-// Splits a plan's price into the amount and what it is per, such as $19.00 and /month.
+// Splits a plan's price into the amount and what it is per, such as $19.00 and /month; a $0 plan is Free with nothing per.
 export function planPriceParts(plan: BillingPlan): { amount: string; per: string } {
+  if (!isPaidPlan(plan)) return { amount: FREE, per: '' };
   const amount = formatPrice(plan.price_cents, plan.currency);
   if (plan.interval === 'one_time') return { amount, per: 'one time' };
   return { amount, per: `/${intervalWord(plan.interval)}` };
 }
 
-// Shows a plan's price with its interval.
+// Shows a plan's price with its interval; a $0 plan shows Free.
 export function formatPlanPrice(plan: BillingPlan): string {
+  if (!isPaidPlan(plan)) return FREE;
   const { amount, per } = planPriceParts(plan);
   return plan.interval === 'one_time' ? `${amount} ${per}` : `${amount} / ${intervalWord(plan.interval)}`;
 }
@@ -82,10 +93,10 @@ export function annualPricing(plan: BillingPlan): AnnualPricing | null {
 export const bestAnnualSavingsPercent = (plans: BillingPlan[]): number =>
   Math.max(0, ...plans.map((plan) => annualPricing(plan)?.savingsPercent ?? 0));
 
-// The plans a visitor can sign up for: billing on, plans only, the free plan only while it is offered.
+// The plans a visitor can sign up for: billing on, base plans only.
 export function signupPlans(data: PublicPlans | null): BillingPlan[] {
   if (!data?.billing_enabled) return [];
-  return data.plans.filter((plan) => plan.kind === 'plan' && (isPaidPlan(plan) || data.free_plan_enabled));
+  return data.plans.filter((plan) => plan.kind === 'plan');
 }
 
 // Shows a whole number with thousands separators.

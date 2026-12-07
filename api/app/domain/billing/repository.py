@@ -44,7 +44,9 @@ class BillingPlanRepository(ABC):
     async def get_by_slug(self, slug: str) -> Optional[BillingPlan]: ...
 
     @abstractmethod
-    async def get_default(self) -> Optional[BillingPlan]: ...
+    async def get_free(self) -> Optional[BillingPlan]:
+        """The active $0 base plan, the fallback for an organization without a paid plan."""
+        ...
 
     @abstractmethod
     async def list(self, active_only: bool = True) -> List[BillingPlan]: ...
@@ -102,8 +104,8 @@ class SubscriptionRepository(ABC):
         ...
 
     @abstractmethod
-    async def latest_base_plan_id(self, organization_id: uuid.UUID) -> Optional[uuid.UUID]:
-        """The plan of the organization's most recently started base-plan subscription, ended or not."""
+    async def latest_base_subscription(self, organization_id: uuid.UUID) -> Optional[Subscription]:
+        """The organization's most recently started base-plan subscription that reached trialing or active, ended or not."""
         ...
 
     @abstractmethod

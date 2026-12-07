@@ -20,7 +20,7 @@ import {
 import { deleteBillingPlan, type BillingPlan, type QuotaName } from '@/shared/api';
 import { useToast } from '@/features/toast';
 import { refreshSetupChecklist } from '@/features/setup-checklist';
-import { UNLIMITED, annualPricing, formatPlanPrice, formatQuotaValue } from '@/features/billing';
+import { UNLIMITED, annualPricing, formatPlanPrice, formatQuotaValue, planTrialDays, trialText } from '@/features/billing';
 import { errorMessage, formatPrice, quotaField } from '../format';
 import { PlanFormModal } from './PlanFormModal';
 
@@ -146,6 +146,7 @@ export function PlansSection({ plans, onChanged }: PlansSectionProps) {
                       <dd className="text-right whitespace-nowrap">
                         {formatPlanPrice(plan)}
                         {annual && <div className="text-xs text-muted">{formatPrice(annual.annualCents, plan.currency)} / year</div>}
+                        {planTrialDays(plan) !== null && <div className="text-xs text-muted">{trialText(planTrialDays(plan) as number)}</div>}
                       </dd>
                       <QuotaLine plan={plan} quota="providers" />
                       <dt className="text-muted">Subscribers</dt>
@@ -156,9 +157,6 @@ export function PlansSection({ plans, onChanged }: PlansSectionProps) {
                     <div className="flex flex-wrap justify-center gap-1">
                       {plan.highlight && (
                         <StatusBadge status={plan.highlight} variant="info" title="The ribbon on this plan's pricing card." />
-                      )}
-                      {plan.is_default && (
-                        <StatusBadge status="default" variant="info" title="New organizations start on this plan." />
                       )}
                       <StatusBadge
                         status={plan.is_active ? 'active' : 'inactive'}

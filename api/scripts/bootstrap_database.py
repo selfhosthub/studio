@@ -312,7 +312,7 @@ async def create_default_plans(session: AsyncSession) -> int:
             "interval": plan.interval.value,
             "quotas": plan.quotas.model_dump(),
             "is_active": plan.is_active,
-            "is_default": plan.is_default,
+            "trial_days": plan.trial_days,
             "sort_order": plan.sort_order,
             "plan_metadata": {},
             "created_at": plan.created_at,

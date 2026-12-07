@@ -30,7 +30,7 @@ STATUS_MAP = {
     "unpaid": SubscriptionStatus.UNPAID,
     "canceled": SubscriptionStatus.CANCELED,
     "incomplete": SubscriptionStatus.INCOMPLETE,
-    "incomplete_expired": SubscriptionStatus.CANCELED,
+    "incomplete_expired": SubscriptionStatus.INCOMPLETE,
 }
 
 SUBSCRIPTION_EVENTS = (
@@ -122,6 +122,31 @@ def map_subscription(sub: Any) -> ProviderSubscriptionState:
 
 # Checkout sessions whose payment is complete, at once or after an asynchronous method settles
 CHECKOUT_PAID_EVENTS = frozenset({"checkout.session.completed", "checkout.session.async_payment_succeeded"})
+
+
+def portal_features(plans: List[BillingPlan]) -> Dict[str, Any]:
+    """The portal features Studio relies on: invoices, cards, cancel at period end, prorated switches among the plans."""
+    products = [
+        {
+            "product": plan.provider_product_id,
+            "prices": [p for p in (plan.provider_price_id, plan.provider_annual_price_id) if p],
+        }
+        for plan in plans
+        if plan.provider_product_id and plan.provider_price_id
+    ]
+    subscription_update: Dict[str, Any] = {"enabled": bool(products)}
+    if products:
+        subscription_update.update(
+            default_allowed_updates=["price"],
+            products=products,
+            proration_behavior="create_prorations",
+        )
+    return {
+        "invoice_history": {"enabled": True},
+        "payment_method_update": {"enabled": True},
+        "subscription_cancel": {"enabled": True, "mode": "at_period_end"},
+        "subscription_update": subscription_update,
+    }
 
 
 class StripeProvider(BillingProvider):
@@ -333,11 +358,38 @@ class StripeProvider(BillingProvider):
         )
         return str(_field(session, "url"))
 
-    async def create_portal_session(self, customer_id: str, return_url: str) -> str:
-        session = await asyncio.to_thread(
-            self._client.v1.billing_portal.sessions.create,
-            cast(Any, {"customer": customer_id, "return_url": return_url}),
+    async def sync_portal_configuration(
+        self, plans: List[BillingPlan], configuration_id: Optional[str]
+    ) -> Optional[str]:
+        """One portal configuration offering every plan's product and prices; a missing one is recreated."""
+        params = cast(Any, {"features": portal_features(plans)})
+        if configuration_id:
+            try:
+                configuration = await asyncio.to_thread(
+                    self._client.v1.billing_portal.configurations.update, configuration_id, params
+                )
+                return str(_field(configuration, "id"))
+            except stripe.InvalidRequestError as e:
+                if getattr(e, "code", None) != "resource_missing":
+                    raise
+        configuration = await asyncio.to_thread(
+            self._client.v1.billing_portal.configurations.create, params
         )
+        return str(_field(configuration, "id"))
+
+    async def create_portal_session(
+        self, customer_id: str, return_url: str, configuration_id: Optional[str] = None
+    ) -> str:
+        params: Dict[str, Any] = {"customer": customer_id, "return_url": return_url}
+        if configuration_id:
+            params["configuration"] = configuration_id
+        try:
+            session = await asyncio.to_thread(
+                self._client.v1.billing_portal.sessions.create, cast(Any, params)
+            )
+        except Exception as e:
+            logger.warning("Stripe customer portal session failed for %s: %s", customer_id, e)
+            raise
         return str(_field(session, "url"))
 
     async def cancel_subscription(

@@ -19,9 +19,6 @@ export interface PlanQuotas {
 
 export interface BillingSettings {
   enabled: boolean;
-  free_plan_enabled: boolean;
-  trials_enabled: boolean;
-  trial_days: number;
   quota_grace_hours: number;
   access_grace_days: number;
   pricing_banner_title: string | null;
@@ -57,7 +54,7 @@ export interface BillingPlan {
   interval: BillingInterval;
   quotas: PlanQuotas;
   is_active: boolean;
-  is_default: boolean;
+  trial_days: number | null;
   sort_order: number;
   synced: boolean;
   annual_available: boolean;
@@ -86,7 +83,7 @@ export interface PlanCreate {
   interval?: BillingInterval;
   quotas?: Partial<PlanQuotas>;
   is_active?: boolean;
-  is_default?: boolean;
+  trial_days?: number | null;
   sort_order?: number;
   metadata?: Record<string, unknown>;
 }
@@ -142,9 +139,6 @@ export interface AccessDecision {
 
 export interface AccountOverview {
   billing_enabled: boolean;
-  free_plan_enabled: boolean;
-  trials_enabled: boolean;
-  trial_days: number;
   usage_name?: string | null;
   usage_name_plural?: string | null;
   subscription: Subscription | null;
@@ -160,9 +154,6 @@ export interface AccountOverview {
 
 export interface PublicPlans {
   billing_enabled: boolean;
-  free_plan_enabled: boolean;
-  trials_enabled: boolean;
-  trial_days: number;
   banner_title?: string | null;
   banner_text?: string | null;
   usage_name?: string | null;

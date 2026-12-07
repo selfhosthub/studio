@@ -4,7 +4,7 @@
 
 import calendar
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import Enum
 from typing import Any, Dict, Literal, Optional, Tuple, Union
 
@@ -39,6 +39,9 @@ REVERSAL_KINDS = ("refund", "dispute")
 
 # Statuses under which a plan's quotas apply.
 GRANTING_STATUSES = frozenset({SubscriptionStatus.TRIALING, SubscriptionStatus.ACTIVE, SubscriptionStatus.PAST_DUE})
+
+# Statuses of a paid-for subscription that lock the organization at once.
+LAPSED_STATUSES = frozenset({SubscriptionStatus.CANCELED, SubscriptionStatus.UNPAID})
 
 
 class RunRollover(str, Enum):
@@ -103,9 +106,7 @@ class BillingSettings(AggregateRoot):
     """The deployment's one billing configuration; billing is off until enabled is set."""
 
     enabled: bool = False
-    free_plan_enabled: bool = False
-    trials_enabled: bool = False
-    trial_days: int = 3
+    enabled_at: Optional[datetime] = None
     quota_grace_hours: int = 72
     access_grace_days: int = 7
     pricing_banner_title: Optional[str] = None
@@ -115,11 +116,17 @@ class BillingSettings(AggregateRoot):
     run_rollover: RunRollover = RunRollover.RESET
     run_rollover_cap: Optional[int] = None
     run_pack_expiry_months: Optional[int] = 12
+    portal_configuration_id: Optional[str] = None
     updated_by: Optional[uuid.UUID] = None
 
 
 class BillingPlan(AggregateRoot):
-    """A plan or add-on pack the super-admin sells; a plan is a bundle of quotas."""
+    """A plan or add-on pack the super-admin sells; a plan is a bundle of quotas.
+
+    A $0 base plan is the free plan. Its trial_days is how long an organization is free,
+    counted from the organization's creation, or None for no end. A paid plan's trial_days
+    is the provider trial on checkout, None for none.
+    """
 
     name: str
     slug: str
@@ -130,7 +137,7 @@ class BillingPlan(AggregateRoot):
     interval: BillingInterval = BillingInterval.MONTHLY
     quotas: PlanQuotas = Field(default_factory=PlanQuotas)
     is_active: bool = True
-    is_default: bool = False
+    trial_days: Optional[int] = None
     sort_order: int = 0
     provider_product_id: Optional[str] = None
     provider_price_id: Optional[str] = None
@@ -146,6 +153,22 @@ class BillingPlan(AggregateRoot):
     @property
     def is_free(self) -> bool:
         return self.price_cents == 0
+
+    @property
+    def is_free_plan(self) -> bool:
+        """True for a $0 base plan, the plan organizations without a paid one fall back to."""
+        return self.kind is PlanKind.PLAN and self.is_free
+
+    def free_until(self, created_at: Optional[datetime]) -> Optional[datetime]:
+        """When an organization created at created_at stops being free on this plan; None for no end."""
+        if not self.trial_days:
+            return None
+        return (created_at or datetime.now(UTC)) + timedelta(days=self.trial_days)
+
+    def free_open(self, created_at: Optional[datetime], now: datetime) -> bool:
+        """True while an organization created at created_at is free on this plan."""
+        until = self.free_until(created_at)
+        return until is None or now < until
 
     @property
     def offers_annual(self) -> bool:
@@ -180,6 +203,10 @@ class Subscription(AggregateRoot):
     def grants_quotas(self) -> bool:
         """True while the plan's quotas apply: trialing, active, or in the past-due dunning window."""
         return self.status in GRANTING_STATUSES
+
+    def lapsed(self) -> bool:
+        """True when a provider subscription is canceled or unpaid; a manual one ends into the access grace."""
+        return self.source is not SubscriptionSource.MANUAL and self.status in LAPSED_STATUSES
 
 
 class RunCredit(AggregateRoot):

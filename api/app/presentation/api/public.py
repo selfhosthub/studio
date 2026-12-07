@@ -248,10 +248,7 @@ async def submit_contact_form(
     """Kept for the super admins, and mailed to them when the Email page switches that on. 429 past its rate limit; 400 when Turnstile is on and fails."""
     await guard.check(request, "contact", form.email, form.turnstile_token)
     try:
-        logger.info(
-            f"Contact form submission: name={form.name}, email={form.email}, "
-            f"subject={form.subject}, company={form.company}"
-        )
+        logger.info("Contact form submission received")
         await contact_messages.submit(form.name, form.email, form.company, form.subject, form.message)
         return ContactFormResponse(
             success=True,
@@ -501,15 +498,12 @@ async def get_registration_settings(
 async def get_public_plans(
     service: BillingAccountService = Depends(get_billing_account_service_bypass),
 ) -> PublicPlansResponse:
-    """Active plans and the free plan and trial switches, for the pricing and register pages."""
+    """Active plans, each with its own trial days, for the pricing and register pages."""
     settings = await service.settings_repository.get()
     enabled = bool(settings and settings.enabled)
     plans = await service.list_plans() if enabled else []
     return PublicPlansResponse(
         billing_enabled=enabled,
-        free_plan_enabled=bool(settings and settings.free_plan_enabled),
-        trials_enabled=bool(settings and settings.trials_enabled),
-        trial_days=settings.trial_days if settings else 0,
         banner_title=settings.pricing_banner_title if enabled and settings else None,
         banner_text=settings.pricing_banner_text if enabled and settings else None,
         usage_name=settings.usage_name if settings else None,

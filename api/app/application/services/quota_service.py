@@ -95,20 +95,21 @@ class QuotaService:
         return organization
 
     async def _granting(
-        self, organization_id: uuid.UUID, settings: BillingSettings
+        self, organization: Organization, settings: BillingSettings
     ) -> tuple[Optional[BillingPlan], List[BillingPlan], Optional[uuid.UUID], Optional[datetime]]:
         """(base plan, add-on plans, base subscription id, anchor) from the org's granting subscriptions.
 
-        The newest granting plan-kind subscription is the base; without one the default plan
-        applies when the free plan is enabled, else the last plan the org held, else no plan
-        (every limit zero). Add-on subscriptions stack on top.
+        The newest granting plan-kind subscription is the base; without one the free plan
+        applies while the org's free window is open, no limit applies through the access grace,
+        and no plan (every limit zero) applies once the org is locked. Add-on subscriptions
+        stack on top.
         """
         base_plan: Optional[BillingPlan] = None
         base_id: Optional[uuid.UUID] = None
         anchor: Optional[datetime] = None
         addons: List[BillingPlan] = []
         for subscription in await self.subscription_repository.list_granting_for_organization(
-            organization_id
+            organization.id
         ):
             if not subscription.grants_quotas():
                 continue
@@ -119,24 +120,27 @@ class QuotaService:
                 addons.append(plan)
             elif base_plan is None:
                 base_plan, base_id, anchor = plan, subscription.id, subscription.started_at
-        if base_plan is None and settings.free_plan_enabled:
-            base_plan = await self.plan_repository.get_default()
         if base_plan is None and settings.enabled:
-            base_plan = await self._last_plan(organization_id)
+            base_plan = await self._fallback_plan(organization, settings)
         return base_plan, addons, base_id, anchor
 
-    async def _last_plan(self, organization_id: uuid.UUID) -> BillingPlan:
-        """The org's most recent base plan, for its access grace; an org that never held one gets none."""
-        plan_id = await self.subscription_repository.latest_base_plan_id(organization_id)
-        plan = await self.plan_repository.get_by_id(plan_id) if plan_id else None
-        return plan or NO_PLAN
+    async def _fallback_plan(
+        self, organization: Organization, settings: BillingSettings
+    ) -> Optional[BillingPlan]:
+        """The free plan while the org is on it, None (no limit) through the access grace, no plan once locked."""
+        access = await self._access().decide(organization.id, settings)
+        if access.state is AccessState.LOCKED:
+            return NO_PLAN
+        if access.reason == "free_plan":
+            return await self.plan_repository.get_free()
+        return None
 
     async def effective_quotas(
         self, organization: Organization, settings: Optional[BillingSettings] = None
     ) -> EffectiveQuotas:
         """Plan limits plus add-ons with the org's overrides applied; None means unlimited."""
         settings = settings or await self.settings()
-        plan, addons, subscription_id, anchor = await self._granting(organization.id, settings)
+        plan, addons, subscription_id, anchor = await self._granting(organization, settings)
         limits: Dict[QuotaName, Optional[int]] = {}
         for q in QuotaName:
             base = plan.quotas.get(q) if plan else None
@@ -237,16 +241,18 @@ class QuotaService:
             return
         raise QuotaExceededError(quota.value, limit, current)
 
-    async def _locked(self, organization_id: uuid.UUID) -> bool:
-        """True once an org without a plan is past its access grace; no run starts from any source."""
-        access = BillingAccessService(
+    def _access(self) -> BillingAccessService:
+        return BillingAccessService(
             settings_repository=self.settings_repository,
             subscription_repository=self.subscription_repository,
             plan_repository=self.plan_repository,
             quota_repository=self.quota_repository,
             organization_repository=self.organization_repository,
         )
-        return (await access.decide(organization_id)).state is AccessState.LOCKED
+
+    async def _locked(self, organization_id: uuid.UUID) -> bool:
+        """True once an org is locked; no run starts from any source."""
+        return (await self._access().decide(organization_id)).state is AccessState.LOCKED
 
     async def reserve_execution(
         self, organization_id: uuid.UUID, instance_id: uuid.UUID

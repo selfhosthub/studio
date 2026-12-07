@@ -46,7 +46,7 @@ interface PlanForm {
   currency: string;
   interval: BillingInterval;
   quotas: Record<QuotaName, string>;
-  is_default: boolean;
+  trial_days: string;
   is_active: boolean;
   sort_order: string;
 }
@@ -72,7 +72,7 @@ const NEW_PLAN: PlanForm = {
   currency: BILLING_PLAN_FORM_DEFAULTS.currency,
   interval: BILLING_PLAN_FORM_DEFAULTS.interval,
   quotas: EMPTY_QUOTAS,
-  is_default: BILLING_PLAN_FORM_DEFAULTS.isDefault,
+  trial_days: BILLING_PLAN_FORM_DEFAULTS.trialDays,
   is_active: BILLING_PLAN_FORM_DEFAULTS.isActive,
   sort_order: BILLING_PLAN_FORM_DEFAULTS.sortOrder,
 };
@@ -104,15 +104,15 @@ function fromPlan(plan: BillingPlan): PlanForm {
     currency: plan.currency,
     interval: plan.interval,
     quotas,
-    is_default: plan.is_default,
+    trial_days: plan.trial_days === null ? '' : String(plan.trial_days),
     is_active: plan.is_active,
     sort_order: String(plan.sort_order),
   };
 }
 
-// Fills the form from a plan as a new, inactive, non-default copy.
+// Fills the form from a plan as a new, inactive copy.
 function copyForm(plan: BillingPlan): PlanForm {
-  return { ...fromPlan(plan), name: `${plan.name} copy`, slug: `${plan.slug}-copy`, is_active: false, is_default: false };
+  return { ...fromPlan(plan), name: `${plan.name} copy`, slug: `${plan.slug}-copy`, is_active: false };
 }
 
 type PlanFields = Required<Omit<PlanUpdate, 'metadata'>>;
@@ -120,6 +120,12 @@ type PlanFields = Required<Omit<PlanUpdate, 'metadata'>>;
 // True when the form describes a paid monthly plan, the only kind that sells a yearly price.
 const offersAnnual = (form: PlanForm) =>
   form.kind === 'plan' && form.interval === 'monthly' && Number(form.price.trim()) > 0;
+
+// True when the form's price is above zero.
+const isPriced = (form: PlanForm) => Number(form.price.trim()) > 0;
+
+// True when the form describes a base plan, the only kind with trial days.
+const hasTrialField = (form: PlanForm) => form.kind === 'plan';
 
 // Checks the form and builds the shared request fields, or returns the first problem.
 function validate(form: PlanForm, creating: boolean): { error: string } | { fields: PlanFields } {
@@ -135,6 +141,11 @@ function validate(form: PlanForm, creating: boolean): { error: string } | { fiel
   }
   if (!form.currency.trim()) return { error: 'Currency is required.' };
   if (!SORT_PATTERN.test(form.sort_order.trim())) return { error: 'Sort order must be a whole number.' };
+  const trial = form.trial_days.trim();
+  if (trial && !/^\d+$/.test(trial)) return { error: 'Trial days must be a whole number or empty.' };
+  if (hasTrialField(form) && !isPriced(form) && trial === '0') {
+    return { error: 'A free plan has no end when trial days is empty; enter a number of days above 0 or leave it empty.' };
+  }
   const quotas = {} as PlanQuotas;
   for (const q of QUOTA_NAMES) {
     const parsed = parseOptionalCount(form.quotas[q]);
@@ -154,7 +165,7 @@ function validate(form: PlanForm, creating: boolean): { error: string } | { fiel
       highlight: form.highlight.trim(),
       currency: form.currency.trim().toLowerCase(),
       quotas,
-      is_default: form.is_default,
+      trial_days: hasTrialField(form) && trial ? Number(trial) : null,
       is_active: form.is_active,
       sort_order: Number(form.sort_order.trim()),
     },
@@ -347,11 +358,26 @@ export function PlanFormModal({ isOpen, plan, copyOf, onClose, onSaved }: PlanFo
           </div>
         </div>
 
+        {hasTrialField(form) && (
+          <div>
+            <label htmlFor="plan-trial-days" className="form-label">Trial days (optional)</label>
+            <input
+              id="plan-trial-days"
+              className="form-input"
+              inputMode="numeric"
+              placeholder={isPriced(form) ? 'No trial' : 'Free with no end'}
+              value={form.trial_days}
+              onChange={(e) => set('trial_days', e.target.value)}
+            />
+            <p className="form-helper">
+              {isPriced(form)
+                ? 'Days the Stripe trial lasts at checkout. Leave empty for no trial.'
+                : 'Days an organization is free, counted from its creation, before it is locked to the billing page. Leave empty for free with no end.'}
+            </p>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <label className="flex items-center gap-2 text-sm text-primary">
-            <input type="checkbox" className="form-checkbox" checked={form.is_default} onChange={(e) => set('is_default', e.target.checked)} />
-            Default
-          </label>
           <label className="flex items-center gap-2 text-sm text-primary">
             <input type="checkbox" className="form-checkbox" checked={form.is_active} onChange={(e) => set('is_active', e.target.checked)} />
             Active

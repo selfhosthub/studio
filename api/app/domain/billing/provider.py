@@ -80,8 +80,17 @@ class BillingProvider(ABC):
         ...
 
     @abstractmethod
-    async def create_portal_session(self, customer_id: str, return_url: str) -> str:
-        """The provider's self-service portal for cards, receipts and cancellation; returns its URL."""
+    async def sync_portal_configuration(
+        self, plans: List[BillingPlan], configuration_id: Optional[str]
+    ) -> Optional[str]:
+        """Create or update the portal configuration that lets subscribers switch among plans; returns its id."""
+        ...
+
+    @abstractmethod
+    async def create_portal_session(
+        self, customer_id: str, return_url: str, configuration_id: Optional[str] = None
+    ) -> str:
+        """The provider's self-service portal for cards, receipts, plan changes and cancellation; returns its URL."""
         ...
 
     @abstractmethod

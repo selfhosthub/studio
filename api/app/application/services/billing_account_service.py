@@ -53,9 +53,6 @@ class QuotaUsage(BaseModel):
 
 class AccountOverview(BaseModel):
     billing_enabled: bool
-    free_plan_enabled: bool
-    trials_enabled: bool
-    trial_days: int
     usage_name: Optional[str] = None
     usage_name_plural: Optional[str] = None
     subscription: Optional[Subscription]
@@ -132,11 +129,13 @@ class BillingAccountService:
         # The operator's own and staging organizations keep their plan in view but are never limited.
         exempt = organization.slug == SYSTEM_ORG_SLUG or organization.is_staging
         base, plan, addons = await self._base_and_addons(organization_id)
-        if plan is None and settings.free_plan_enabled:
-            plan = await self.plan_repository.get_default()
+        now = datetime.now(UTC)
+        if plan is None and settings.enabled:
+            free = await self.plan_repository.get_free()
+            if free is not None and free.free_open(organization.created_at, now):
+                plan = free
         effective = await self.quota_service.effective_quotas(organization, settings)
         quota_row = await self.quota_service.quota_repository.get(organization_id)
-        now = datetime.now(UTC)
         window_start, window_end = anniversary_window(effective.anchor, now)
         usages: List[QuotaUsage] = []
         for quota in QuotaName:
@@ -159,9 +158,6 @@ class BillingAccountService:
             )
         return AccountOverview(
             billing_enabled=settings.enabled,
-            free_plan_enabled=settings.free_plan_enabled,
-            trials_enabled=settings.trials_enabled,
-            trial_days=settings.trial_days,
             usage_name=settings.usage_name,
             usage_name_plural=settings.usage_name_plural,
             subscription=base,
@@ -249,7 +245,7 @@ class BillingAccountService:
                 )
         customer_id = await self._customer_id(organization_id, actor_email, provider)
         trial_days: Optional[int] = None
-        if plan.kind is PlanKind.PLAN and settings.trials_enabled:
+        if plan.kind is PlanKind.PLAN and plan.trial_days:
             # One trial per organization, however many subscriptions it has started and ended
             had_paid = (
                 await self.subscription_repository.latest_by_source(
@@ -257,7 +253,7 @@ class BillingAccountService:
                 )
                 is not None
             )
-            trial_days = None if had_paid else settings.trial_days
+            trial_days = None if had_paid else plan.trial_days
         metadata: Dict[str, str] = {
             "organization_id": str(organization_id),
             "plan_id": str(plan.id),
@@ -284,9 +280,12 @@ class BillingAccountService:
                 "No payment provider customer exists for this organization yet",
                 code="NO_PROVIDER_CUSTOMER",
             )
+        settings = await self._settings()
         try:
             return await provider.create_portal_session(
-                base.provider_customer_id, f"{self.frontend_url}/organization/manage/billing"
+                base.provider_customer_id,
+                f"{self.frontend_url}/organization/manage/billing",
+                settings.portal_configuration_id,
             )
         except Exception as e:
             raise BillingProviderError(safe_error_message(e)) from e

@@ -86,9 +86,6 @@ async def update_billing_settings(
     saved = await service.update_settings(
         _actor(user),
         enabled=body.enabled,
-        free_plan_enabled=body.free_plan_enabled,
-        trials_enabled=body.trials_enabled,
-        trial_days=body.trial_days,
         quota_grace_hours=body.quota_grace_hours,
         access_grace_days=body.access_grace_days,
         pricing_banner_title=body.pricing_banner_title,
@@ -143,7 +140,7 @@ async def create_plan(
         interval=body.interval,
         quotas=body.quotas,
         is_active=body.is_active,
-        is_default=body.is_default,
+        trial_days=body.trial_days,
         sort_order=body.sort_order,
         plan_metadata=body.metadata,
     )
@@ -172,7 +169,6 @@ async def update_plan(
         currency=body.currency,
         quotas=body.quotas,
         is_active=body.is_active,
-        is_default=body.is_default,
         sort_order=body.sort_order,
         plan_metadata=body.metadata,
         annual_price_cents=body.annual_price_cents,
@@ -181,6 +177,8 @@ async def update_plan(
         color_button=body.color_button,
         color_button_text=body.color_button_text,
         highlight=body.highlight,
+        trial_days=body.trial_days,
+        trial_days_set="trial_days" in body.model_fields_set,
     )
     await audit_billing(
         audit, user, AuditAction.UPDATE, ResourceType.BILLING_PLAN,
@@ -375,9 +373,6 @@ async def list_organization_transactions(
 def _overview_response(overview: AccountOverview) -> AccountOverviewResponse:
     return AccountOverviewResponse(
         billing_enabled=overview.billing_enabled,
-        free_plan_enabled=overview.free_plan_enabled,
-        trials_enabled=overview.trials_enabled,
-        trial_days=overview.trial_days,
         usage_name=overview.usage_name,
         usage_name_plural=overview.usage_name_plural,
         subscription=(

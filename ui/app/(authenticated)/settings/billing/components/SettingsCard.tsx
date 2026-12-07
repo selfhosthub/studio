@@ -16,13 +16,12 @@ import { errorMessage } from '../format';
 
 const STRIPE_ENV_NAMES = ['SHS_STRIPE_SECRET_KEY', 'SHS_STRIPE_WEBHOOK_SECRET', 'SHS_STRIPE_PUBLISHABLE_KEY'];
 
-type ToggleKey = 'enabled' | 'free_plan_enabled' | 'trials_enabled';
-type NumberKey = 'trial_days' | 'quota_grace_hours' | 'access_grace_days';
+type ToggleKey = 'enabled';
+type NumberKey = 'quota_grace_hours' | 'access_grace_days';
 
 const NUMBER_FIELDS: { key: NumberKey; label: string; help: string }[] = [
-  { key: 'trial_days', label: 'Trial days', help: 'How long a trial lasts.' },
   { key: 'quota_grace_hours', label: 'Quota grace hours', help: 'How long an organization may stay over its workflow quota. Storage blocks at its limit.' },
-  { key: 'access_grace_days', label: 'Access grace days', help: 'How long an organization without a plan keeps full access before only billing is open.' },
+  { key: 'access_grace_days', label: 'Access grace days', help: 'How long an organization from before billing was turned on keeps full access without a plan before only billing is open.' },
 ];
 
 interface SettingsCardProps {
@@ -40,9 +39,6 @@ type SettingsForm = Omit<Required<BillingSettingsUpdate>, NumberKey | OptionalNu
 // Picks the editable fields out of the settings response, numbers as the text the inputs hold.
 const toForm = (s: BillingSettings): SettingsForm => ({
   enabled: s.enabled,
-  free_plan_enabled: s.free_plan_enabled,
-  trials_enabled: s.trials_enabled,
-  trial_days: String(s.trial_days),
   quota_grace_hours: String(s.quota_grace_hours),
   access_grace_days: String(s.access_grace_days),
   pricing_banner_title: s.pricing_banner_title ?? '',
@@ -87,7 +83,6 @@ export function SettingsCard({ settings, onSaved, allowRegistration, onRegistrat
     try {
       const saved = await updateBillingSettings({
         ...form,
-        trial_days: Number(form.trial_days),
         quota_grace_hours: Number(form.quota_grace_hours),
         access_grace_days: Number(form.access_grace_days),
         run_rollover_cap: Number(form.run_rollover_cap.trim() || 0),
@@ -114,18 +109,16 @@ export function SettingsCard({ settings, onSaved, allowRegistration, onRegistrat
       label: 'Billing enabled',
       disabled: !stripeReady && !form.enabled,
       help: stripeReady
-        ? 'Organizations need a plan to keep using the platform.'
+        ? 'Organizations need a plan to keep using the platform. A $0 plan is the free plan; without an active one, organizations without a paid plan are locked.'
         : 'Configure Stripe on the server before turning billing on.',
     },
-    { key: 'free_plan_enabled', label: 'Free plan enabled', disabled: false, help: 'New organizations start on the default free plan.' },
-    { key: 'trials_enabled', label: 'Trials enabled', disabled: false, help: 'Paid plans start with a free trial.' },
   ];
 
   return (
     <div className="card space-y-6">
       <div>
         <h2 className="section-title">Settings</h2>
-        <p className="mt-1 text-sm text-muted">Turn billing on and set trial and grace periods.</p>
+        <p className="mt-1 text-sm text-muted">Turn billing on and set the grace periods.</p>
       </div>
 
       <div className={stripeReady ? 'alert-info' : 'alert-warning'}>

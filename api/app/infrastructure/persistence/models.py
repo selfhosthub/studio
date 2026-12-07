@@ -1982,15 +1982,7 @@ class BillingSettingsModel(Base):
     enabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
-    free_plan_enabled: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default=text("false")
-    )
-    trials_enabled: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default=text("false")
-    )
-    trial_days: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=3, server_default=text("3")
-    )
+    enabled_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     quota_grace_hours: Mapped[int] = mapped_column(
         Integer, nullable=False, default=72, server_default=text("72")
     )
@@ -2006,6 +1998,7 @@ class BillingSettingsModel(Base):
     )
     run_rollover_cap: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     run_pack_expiry_months: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    portal_configuration_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     updated_by: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), nullable=True
     )
@@ -2036,7 +2029,7 @@ class BillingPlanModel(Base):
     interval: Mapped[str] = mapped_column(String(16), nullable=False, default="monthly")
     quotas: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    trial_days: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     provider_product_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     provider_price_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)

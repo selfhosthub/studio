@@ -13,7 +13,7 @@ import { usePageVisibility } from '@/entities/page-visibility';
 import { getPublicPlans, resendVerification, type PublicPlans } from '@/shared/api';
 import { LoadingState } from '@/shared/ui';
 import { useComplianceSettings, formatDisclosure } from '@/features/compliance';
-import { annualPricing, formatPlanPrice, formatPrice, intervalWord, isPaidPlan, signupPlans } from '@/features/billing';
+import { annualPricing, formatPlanPrice, formatPrice, intervalWord, isPaidPlan, planTrialDays, signupPlans } from '@/features/billing';
 
 function RegisterContent() {
   const [formData, setFormData] = useState({
@@ -61,9 +61,9 @@ function RegisterContent() {
     return () => { active = false; };
   }, []);
 
-  const trialDays = publicPlans?.trials_enabled ? publicPlans.trial_days : 0;
   const offeredPlans = signupPlans(publicPlans);
   const selectedPlan = offeredPlans.find((plan) => plan.slug === planSlug);
+  const trialDays = selectedPlan ? planTrialDays(selectedPlan) ?? 0 : 0;
   // With plans on offer, a visitor picks one on the pricing page before creating an account.
   const needsPlan = offeredPlans.length > 0 && !selectedPlan && status !== 'authenticated';
 

@@ -184,7 +184,6 @@ function BillingContent() {
     );
   }
 
-  const trialDays = overview.trials_enabled ? overview.trial_days : null;
   const currentPlanId = overview.plan ? overview.plan.id : null;
 
   return (
@@ -212,7 +211,6 @@ function BillingContent() {
         actionLabel={changesInPortal ? 'Change plan' : 'Choose'}
         busyLabel={changesInPortal ? 'Opening portal...' : 'Opening checkout...'}
         currentPlanId={currentPlanId}
-        trialDays={trialDays}
         busyPlanId={busyPlanId}
         onChoose={handleChoose}
         name={usageName(overview)}
@@ -223,7 +221,6 @@ function BillingContent() {
         plans={plans.filter((plan) => plan.kind === 'addon')}
         actionLabel="Buy"
         currentPlanId={null}
-        trialDays={null}
         busyPlanId={busyPlanId}
         onChoose={handleChoose}
         name={usageName(overview)}

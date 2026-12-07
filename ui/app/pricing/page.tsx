@@ -18,6 +18,7 @@ import {
   isPaidPlan,
   planPriceParts,
   planQuotaLines,
+  planTrialDays,
   quotaField,
   quotaLabel,
   readableTextOn,
@@ -29,9 +30,8 @@ import {
 
 type Cycle = 'monthly' | 'annual';
 
-// True when the plan starts with the deployment's free trial.
-const hasTrial = (plan: BillingPlan, trialDays: number | null): trialDays is number =>
-  trialDays !== null && trialDays > 0 && isPaidPlan(plan) && plan.interval !== 'one_time';
+// True when the plan carries trial days: a paid plan's trial at checkout, or a free plan's free window.
+const hasTrial = (plan: BillingPlan): boolean => planTrialDays(plan) !== null;
 
 // Where a plan's sign-up button goes, carrying the yearly choice when it applies.
 function signupHref(plan: BillingPlan, annual: boolean): string {
@@ -41,9 +41,9 @@ function signupHref(plan: BillingPlan, annual: boolean): string {
 }
 
 // Names the sign-up button for a plan.
-function ctaText(plan: BillingPlan, trialDays: number | null): string {
+function ctaText(plan: BillingPlan): string {
   if (!isPaidPlan(plan)) return 'Start free';
-  if (hasTrial(plan, trialDays)) return `Start ${trialDays}-day trial`;
+  if (hasTrial(plan)) return `Start ${planTrialDays(plan)}-day trial`;
   return `Get ${plan.name}`;
 }
 
@@ -80,7 +80,7 @@ const planColorVars = (plan: BillingPlan): CSSProperties => {
   return vars as CSSProperties;
 };
 
-function PlanCard({ plan, cycle, trialDays, name }: { plan: BillingPlan; cycle: Cycle; trialDays: number | null; name: UsageName }) {
+function PlanCard({ plan, cycle, name }: { plan: BillingPlan; cycle: Cycle; name: UsageName }) {
   const annual = cycle === 'annual' ? annualPricing(plan) : null;
   const { amount, per } = planPriceParts(plan);
   const painted = plan.color !== null;
@@ -108,13 +108,13 @@ function PlanCard({ plan, cycle, trialDays, name }: { plan: BillingPlan; cycle: 
               {formatPrice(annual.annualCents, plan.currency)} billed yearly
             </span>
           ) : (
-            hasTrial(plan, trialDays) && (
+            hasTrial(plan) && (
               <span
                 className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                   painted ? 'plan-accent-pill' : 'badge-info'
                 }`}
               >
-                {trialText(trialDays)}
+                {trialText(planTrialDays(plan) as number)}
               </span>
             )
           )}
@@ -125,7 +125,7 @@ function PlanCard({ plan, cycle, trialDays, name }: { plan: BillingPlan; cycle: 
             painted && plan.color_button ? 'plan-cta-accent' : 'btn-primary'
           }`}
         >
-          <span>{ctaText(plan, trialDays)}</span>
+          <span>{ctaText(plan)}</span>
           {annual && annual.savingsCents > 0 && (
             <span className="badge-success">Save {formatPrice(annual.savingsCents, plan.currency)}</span>
           )}
@@ -151,20 +151,18 @@ function CompareTable({
   plans,
   addons,
   cycle,
-  trialDays,
   name,
 }: {
   plans: BillingPlan[];
   addons: BillingPlan[];
   cycle: Cycle;
-  trialDays: number | null;
   name: UsageName;
 }) {
   const priceCell = (plan: BillingPlan) => {
     const annual = cycle === 'annual' ? annualPricing(plan) : null;
     if (annual) return `${formatPrice(annual.perMonthCents, plan.currency)} /month, billed yearly`;
     const { amount, per } = planPriceParts(plan);
-    return `${amount} ${per}`;
+    return per ? `${amount} ${per}` : amount;
   };
   return (
     <div className="table-container overflow-x-auto">
@@ -203,15 +201,15 @@ function CompareTable({
               ))}
             </tr>
           ))}
-          {trialDays !== null && trialDays > 0 && (
+          {plans.some(hasTrial) && (
             <tr className="table-row">
               <th scope="row" className="table-cell text-left font-medium text-primary">Free trial</th>
               {plans.map((plan) => (
                 <td key={plan.id} className="table-cell text-center">
-                  {hasTrial(plan, trialDays) ? (
+                  {hasTrial(plan) ? (
                     <span className="inline-flex items-center gap-1">
                       <Check className="h-4 w-4 text-success" aria-hidden="true" />
-                      {trialDays} days
+                      {planTrialDays(plan)} days
                     </span>
                   ) : (
                     <Minus className="mx-auto h-4 w-4 text-muted" aria-label="Not included" />
@@ -273,7 +271,6 @@ export default function PricingPage() {
 
   const plans = signupPlans(data);
   const addons = data?.billing_enabled ? data.plans.filter((plan) => plan.kind === 'addon') : [];
-  const trialDays = data?.trials_enabled ? data.trial_days : null;
   const savings = bestAnnualSavingsPercent(plans);
   const name = usageName(data);
   const anyAnnual = plans.some((plan) => annualPricing(plan) !== null);
@@ -301,11 +298,7 @@ export default function PricingPage() {
         <div className="mb-10 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div>
             <h1 className="text-4xl font-bold tracking-tight text-primary md:text-5xl">Plans and pricing</h1>
-            <p className="mt-3 text-lg text-secondary">
-              {trialDays !== null && trialDays > 0
-                ? `Paid plans start with a ${trialText(trialDays)}. Cancel anytime.`
-                : 'Pick the plan that fits your team. Cancel anytime.'}
-            </p>
+            <p className="mt-3 text-lg text-secondary">Pick the plan that fits your team. Cancel anytime.</p>
           </div>
           {anyAnnual && <CycleToggle cycle={cycle} onChange={setCycle} savings={savings} />}
         </div>
@@ -323,7 +316,7 @@ export default function PricingPage() {
           <>
             <div className="plan-grid">
               {plans.map((plan) => (
-                <PlanCard key={plan.id} plan={plan} cycle={cycle} trialDays={trialDays} name={name} />
+                <PlanCard key={plan.id} plan={plan} cycle={cycle} name={name} />
               ))}
             </div>
 
@@ -341,7 +334,7 @@ export default function PricingPage() {
             {(plans.length > 1 || addons.length > 0) && (
               <section className="mx-auto mt-20 max-w-6xl">
                 <h2 className="mb-6 text-center text-2xl font-bold text-primary">Side by side</h2>
-                <CompareTable plans={plans} addons={addons} cycle={cycle} trialDays={trialDays} name={name} />
+                <CompareTable plans={plans} addons={addons} cycle={cycle} name={name} />
               </section>
             )}
           </>

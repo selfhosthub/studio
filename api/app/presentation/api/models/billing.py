@@ -31,9 +31,6 @@ COLOR_PATTERN = r"^(#[0-9a-fA-F]{6})?$"
 
 class BillingSettingsResponse(BaseModel):
     enabled: bool
-    free_plan_enabled: bool
-    trials_enabled: bool
-    trial_days: int
     quota_grace_hours: int
     access_grace_days: int
     pricing_banner_title: Optional[str]
@@ -49,9 +46,6 @@ class BillingSettingsResponse(BaseModel):
     def from_domain(cls, s: BillingSettings, stripe_configured: bool) -> "BillingSettingsResponse":
         return cls(
             enabled=s.enabled,
-            free_plan_enabled=s.free_plan_enabled,
-            trials_enabled=s.trials_enabled,
-            trial_days=s.trial_days,
             quota_grace_hours=s.quota_grace_hours,
             access_grace_days=s.access_grace_days,
             pricing_banner_title=s.pricing_banner_title,
@@ -67,9 +61,6 @@ class BillingSettingsResponse(BaseModel):
 
 class BillingSettingsUpdate(BaseModel):
     enabled: Optional[bool] = None
-    free_plan_enabled: Optional[bool] = None
-    trials_enabled: Optional[bool] = None
-    trial_days: Optional[int] = Field(None, ge=0, le=365)
     quota_grace_hours: Optional[int] = Field(None, ge=0, le=24 * 30)
     access_grace_days: Optional[int] = Field(None, ge=0, le=365)
     pricing_banner_title: Optional[str] = Field(None, max_length=120)
@@ -93,7 +84,7 @@ class PlanResponse(BaseModel):
     interval: BillingInterval
     quotas: PlanQuotas
     is_active: bool
-    is_default: bool
+    trial_days: Optional[int]
     sort_order: int
     synced: bool
     annual_available: bool
@@ -119,7 +110,7 @@ class PlanResponse(BaseModel):
             interval=p.interval,
             quotas=p.quotas,
             is_active=p.is_active,
-            is_default=p.is_default,
+            trial_days=p.trial_days,
             sort_order=p.sort_order,
             synced=bool(p.provider_price_id),
             annual_available=p.offers_annual and bool(p.provider_annual_price_id),
@@ -149,7 +140,7 @@ class PlanCreate(BaseModel):
     interval: BillingInterval = BillingInterval.MONTHLY
     quotas: PlanQuotas = Field(default_factory=PlanQuotas)
     is_active: bool = True
-    is_default: bool = False
+    trial_days: Optional[int] = Field(None, ge=0, le=365)
     sort_order: int = 0
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
@@ -167,7 +158,7 @@ class PlanUpdate(BaseModel):
     currency: Optional[str] = Field(None, min_length=3, max_length=8)
     quotas: Optional[PlanQuotas] = None
     is_active: Optional[bool] = None
-    is_default: Optional[bool] = None
+    trial_days: Optional[int] = Field(None, ge=0, le=365, description="Sent as null, it clears the plan's trial days")
     sort_order: Optional[int] = None
     metadata: Optional[Dict[str, Any]] = None
 
@@ -357,9 +348,6 @@ class RunCreditResponse(BaseModel):
 
 class AccountOverviewResponse(BaseModel):
     billing_enabled: bool
-    free_plan_enabled: bool
-    trials_enabled: bool
-    trial_days: int
     usage_name: Optional[str] = None
     usage_name_plural: Optional[str] = None
     subscription: Optional[SubscriptionResponse]
@@ -394,9 +382,6 @@ class PublicPlanResponse(PlanResponse):
 
 class PublicPlansResponse(BaseModel):
     billing_enabled: bool
-    free_plan_enabled: bool
-    trials_enabled: bool
-    trial_days: int
     banner_title: Optional[str] = None
     banner_text: Optional[str] = None
     usage_name: Optional[str] = None

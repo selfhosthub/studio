@@ -126,9 +126,6 @@ class BillingAdminService:
         self,
         actor_id: uuid.UUID,
         enabled: Optional[bool] = None,
-        free_plan_enabled: Optional[bool] = None,
-        trials_enabled: Optional[bool] = None,
-        trial_days: Optional[int] = None,
         quota_grace_hours: Optional[int] = None,
         access_grace_days: Optional[int] = None,
         pricing_banner_title: Optional[str] = None,
@@ -142,6 +139,8 @@ class BillingAdminService:
         """Enabling billing needs every Stripe setting present; an empty banner field clears it.
 
         A rollover cap of 0 means no cap and a pack expiry of 0 months means packs never expire.
+        Turning billing on stamps enabled_at, the line between organizations that get the
+        access grace and those that start locked without a free plan.
         """
         settings = await self.get_settings()
         if enabled is True and not self.stripe_configured:
@@ -150,14 +149,9 @@ class BillingAdminService:
                 "SHS_STRIPE_WEBHOOK_SECRET and SHS_STRIPE_PUBLISHABLE_KEY are set",
                 code="STRIPE_NOT_CONFIGURED",
             )
-        if enabled is not None:
+        if enabled is not None and enabled != settings.enabled:
             settings.enabled = enabled
-        if free_plan_enabled is not None:
-            settings.free_plan_enabled = free_plan_enabled
-        if trials_enabled is not None:
-            settings.trials_enabled = trials_enabled
-        if trial_days is not None:
-            settings.trial_days = trial_days
+            settings.enabled_at = datetime.now(UTC) if enabled else None
         if quota_grace_hours is not None:
             settings.quota_grace_hours = quota_grace_hours
         if access_grace_days is not None:
@@ -224,6 +218,30 @@ class BillingAdminService:
                 code="ONE_TIME_PACK_INVALID",
             )
 
+    async def _check_one_free_plan(self, plan: BillingPlan) -> None:
+        """One active $0 base plan at a time."""
+        if not (plan.is_free_plan and plan.is_active):
+            return
+        existing = await self.plan_repository.get_free()
+        if existing is not None and existing.id != plan.id:
+            raise BusinessRuleViolation(
+                f"{existing.name} is already the free plan; set it inactive or price this plan",
+                code="FREE_PLAN_EXISTS",
+            )
+
+    @staticmethod
+    def _settle_trial_days(plan: BillingPlan) -> None:
+        """A free plan's trial days is empty or above 0; a paid plan's 0 means no trial; a pack has none."""
+        if plan.kind is PlanKind.ADDON:
+            plan.trial_days = None
+            return
+        if plan.is_free and plan.trial_days == 0:
+            raise BusinessRuleViolation(
+                "A free plan's trial days is empty for no end, or a number of days above 0",
+                code="TRIAL_DAYS_INVALID",
+            )
+        plan.trial_days = plan.trial_days or None
+
     @staticmethod
     def _check_one_time_plan(plan: BillingPlan) -> None:
         """Only an add-on pack is sold once; a base plan renews."""
@@ -245,10 +263,12 @@ class BillingAdminService:
         plan.color_button_text = plan.color_button_text.lower() if plan.color_button_text else None
         self._check_annual(plan)
         self._check_one_time_pack(plan)
-        if plan.is_default:
-            await self._clear_default()
+        self._settle_trial_days(plan)
+        await self._check_one_free_plan(plan)
         plan = await self._sync(plan)
-        return await self.plan_repository.create(plan)
+        created = await self.plan_repository.create(plan)
+        await self._sync_portal()
+        return created
 
     async def update_plan(
         self,
@@ -259,7 +279,6 @@ class BillingAdminService:
         currency: Optional[str] = None,
         quotas: Optional[PlanQuotas] = None,
         is_active: Optional[bool] = None,
-        is_default: Optional[bool] = None,
         sort_order: Optional[int] = None,
         plan_metadata: Optional[Dict[str, object]] = None,
         annual_price_cents: Optional[int] = None,
@@ -268,8 +287,10 @@ class BillingAdminService:
         color_button: Optional[str] = None,
         color_button_text: Optional[str] = None,
         highlight: Optional[str] = None,
+        trial_days: Optional[int] = None,
+        trial_days_set: bool = False,
     ) -> BillingPlan:
-        """An annual price of 0 removes it; an empty color or highlight removes it."""
+        """An annual price of 0 removes it; an empty color or highlight removes it; trial_days applies when trial_days_set."""
         plan = await self._get_plan(plan_id)
         limits_before = plan.quotas.model_copy()
         if name is not None:
@@ -300,16 +321,38 @@ class BillingAdminService:
             plan.color_button_text = color_button_text.lower() or None
         if highlight is not None:
             plan.highlight = highlight.strip() or None
+        if trial_days_set:
+            plan.trial_days = trial_days
         self._check_annual(plan)
         self._check_one_time_pack(plan)
-        if is_default is not None:
-            if is_default:
-                await self._clear_default()
-            plan.is_default = is_default
+        self._settle_trial_days(plan)
+        await self._check_one_free_plan(plan)
         plan = await self._sync(plan)
         plan = await self.plan_repository.update(plan)
+        await self._sync_portal()
         await self._announce_limit_changes(plan, limits_before)
         return plan
+
+    async def _sync_portal(self) -> None:
+        """Keep the provider's portal configuration offering every active paid base plan; never fails the save."""
+        if self.provider is None:
+            return
+        settings = await self.get_settings()
+        plans = [
+            p
+            for p in await self.plan_repository.list(active_only=True)
+            if p.kind is PlanKind.PLAN and p.price_cents > 0 and p.provider_product_id and p.provider_price_id
+        ]
+        try:
+            configuration_id = await self.provider.sync_portal_configuration(
+                plans, settings.portal_configuration_id
+            )
+        except Exception as e:
+            logger.warning(f"Portal configuration sync failed: {safe_error_message(e)}")
+            return
+        if configuration_id != settings.portal_configuration_id:
+            settings.portal_configuration_id = configuration_id
+            await self.settings_repository.save(settings)
 
     async def _announce_limit_changes(self, plan: BillingPlan, before: PlanQuotas) -> None:
         """Tell the admins of every organization on the plan which limits changed; never fails the save."""
@@ -362,12 +405,7 @@ class BillingAdminService:
             except Exception as e:
                 raise BillingProviderError(safe_error_message(e)) from e
         await self.plan_repository.delete(plan_id)
-
-    async def _clear_default(self) -> None:
-        for other in await self.plan_repository.list(active_only=False):
-            if other.is_default:
-                other.is_default = False
-                await self.plan_repository.update(other)
+        await self._sync_portal()
 
     # -- subscriptions the super-admin assigns --
 

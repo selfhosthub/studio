@@ -32,7 +32,7 @@ class EmailMode(str, Enum):
 DEFAULT_MODES: Dict[EmailKind, EmailMode] = {
     EmailKind.RUN_FAILED: EmailMode.IMMEDIATE,
     EmailKind.RUN_NEEDS_ACTION: EmailMode.IMMEDIATE,
-    EmailKind.RUN_COMPLETED: EmailMode.OFF,
+    EmailKind.RUN_COMPLETED: EmailMode.IMMEDIATE,
     EmailKind.RUN_ACTIVITY: EmailMode.OFF,
     EmailKind.WORKFLOW_MESSAGE: EmailMode.IMMEDIATE,
     EmailKind.BILLING: EmailMode.IMMEDIATE,
