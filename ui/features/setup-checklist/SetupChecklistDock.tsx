@@ -29,39 +29,44 @@ export function refreshSetupChecklist(): void {
 }
 
 // What each item asks for and where it is done
-const ITEMS: Record<SetupItemKey, { title: string; help: string; action: string; href: string; skipLabel?: string }> = {
+const ITEMS: Record<SetupItemKey, { title: string; help: string; action: string; href: string; guide: string; skipLabel?: string }> = {
   public_addresses: {
     title: 'Public addresses',
     help: 'The site and API addresses people reach, set in the server environment.',
     action: 'How to set them',
     href: '/docs/super-admin#step-1-public-addresses',
+    guide: '/docs/super-admin#step-1-public-addresses',
   },
   email: {
     title: 'Email',
     help: 'Connect a mail provider and send yourself a test email.',
     action: 'Open Email settings',
     href: '/settings/email',
+    guide: '/docs/super-admin#step-2-email',
     skipLabel: 'Run without email',
   },
   bot_protection: {
     title: 'Bot protection',
     help: 'Add Cloudflare Turnstile to sign-up, password reset and contact.',
     action: 'Open Bot protection',
-    href: '/settings/email',
+    href: '/settings/email#bot-protection',
+    guide: '/docs/super-admin#step-3-bot-protection',
     skipLabel: 'Skip',
   },
   billing: {
     title: 'Billing',
-    help: 'Connect Stripe and switch billing on to charge organizations.',
+    help: 'Connect Stripe, switch billing on and enable a paid plan.',
     action: 'Open Billing settings',
     href: '/settings/billing?section=settings',
+    guide: '/docs/super-admin#step-4-billing',
     skipLabel: 'Not charging',
   },
   signups: {
     title: 'Sign-ups',
     help: 'Decide whether visitors can create their own accounts.',
     action: 'Open Billing settings',
-    href: '/settings/billing?section=settings',
+    href: '/settings/billing?section=settings#allow-signups',
+    guide: '/docs/super-admin#step-5-sign-ups',
   },
 };
 
@@ -258,6 +263,11 @@ export function SetupChecklistDock() {
                     {open && (
                       <Link href={meta.href} className="setup-dock-action rounded-full px-3 py-1 font-medium">
                         {meta.action}
+                      </Link>
+                    )}
+                    {open && meta.guide !== meta.href && (
+                      <Link href={meta.guide} className="link">
+                        How to set this up
                       </Link>
                     )}
                     {item.skippable && open && (

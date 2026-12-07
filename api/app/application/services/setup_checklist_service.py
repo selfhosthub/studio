@@ -6,7 +6,8 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-from app.domain.billing.repository import BillingSettingsRepository
+from app.domain.billing.models import PlanKind
+from app.domain.billing.repository import BillingPlanRepository, BillingSettingsRepository
 from app.domain.common.exceptions import BusinessRuleViolation
 from app.domain.email.repository import EmailSettingsRepository, OutboundEmailRepository
 from app.domain.site_content.repository import SiteContentRepository
@@ -44,6 +45,7 @@ class SetupChecklistService:
         email_settings: EmailSettingsRepository,
         outbox: OutboundEmailRepository,
         billing_settings: BillingSettingsRepository,
+        billing_plans: BillingPlanRepository,
         frontend_url: str,
         public_api_url: str,
         stripe_configured: bool,
@@ -52,6 +54,7 @@ class SetupChecklistService:
         self.email_settings = email_settings
         self.outbox = outbox
         self.billing_settings = billing_settings
+        self.billing_plans = billing_plans
         self.frontend_url = frontend_url
         self.public_api_url = public_api_url
         self.stripe_configured = stripe_configured
@@ -59,6 +62,10 @@ class SetupChecklistService:
     async def _saved(self) -> Dict[str, Any]:
         page = await self.site_content.get_by_page_id(SETTINGS_PAGE)
         return dict((page.content or {}) if page else {})
+
+    async def _sells_a_paid_plan(self) -> bool:
+        plans = await self.billing_plans.list(active_only=True)
+        return any(p.kind is PlanKind.PLAN and p.price_cents > 0 for p in plans)
 
     async def get(self) -> Checklist:
         saved = await self._saved()
@@ -70,7 +77,7 @@ class SetupChecklistService:
             "public_addresses": bool(self.frontend_url and self.public_api_url),
             "email": bool(email and email.configured and await self.outbox.any_sent("test")),
             "bot_protection": bool(email and email.turnstile_enabled),
-            "billing": bool(billing and billing.enabled and self.stripe_configured),
+            "billing": bool(billing and billing.enabled and self.stripe_configured and await self._sells_a_paid_plan()),
             "signups": "allow_registration" in (saved.get("site_settings") or {}),
         }
         items = [

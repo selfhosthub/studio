@@ -33,7 +33,7 @@ export default function PlanCatalog({
   return (
     <section>
       <h2 className="text-lg font-semibold text-primary mb-3">{title}</h2>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),360px))] justify-center gap-4">
         {plans.map((plan) => {
           const isCurrent = plan.id === currentPlanId;
           return (

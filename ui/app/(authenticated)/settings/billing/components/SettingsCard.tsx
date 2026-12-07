@@ -144,7 +144,7 @@ export function SettingsCard({ settings, onSaved, allowRegistration, onRegistrat
       </div>
 
       <div className="space-y-4">
-        <div className="flex items-start gap-3">
+        <div id="allow-signups" className="flex scroll-mt-20 items-start gap-3">
           <input
             id="billing-allow-registration"
             type="checkbox"

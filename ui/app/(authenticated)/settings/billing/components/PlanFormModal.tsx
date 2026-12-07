@@ -110,6 +110,11 @@ function fromPlan(plan: BillingPlan): PlanForm {
   };
 }
 
+// Fills the form from a plan as a new, inactive, non-default copy.
+function copyForm(plan: BillingPlan): PlanForm {
+  return { ...fromPlan(plan), name: `${plan.name} copy`, slug: `${plan.slug}-copy`, is_active: false, is_default: false };
+}
+
 type PlanFields = Required<Omit<PlanUpdate, 'metadata'>>;
 
 // True when the form describes a paid monthly plan, the only kind that sells a yearly price.
@@ -159,13 +164,17 @@ function validate(form: PlanForm, creating: boolean): { error: string } | { fiel
 interface PlanFormModalProps {
   isOpen: boolean;
   plan: BillingPlan | null;
+  copyOf?: BillingPlan;
   onClose: () => void;
   onSaved: () => void;
 }
 
-export function PlanFormModal({ isOpen, plan, onClose, onSaved }: PlanFormModalProps) {
+export function PlanFormModal({ isOpen, plan, copyOf, onClose, onSaved }: PlanFormModalProps) {
   const creating = plan === null;
-  const [form, setForm] = useState<PlanForm>(() => (plan ? fromPlan(plan) : NEW_PLAN));
+  const [form, setForm] = useState<PlanForm>(() => {
+    if (plan) return fromPlan(plan);
+    return copyOf ? copyForm(copyOf) : NEW_PLAN;
+  });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const confirm = useConfirm();
@@ -207,7 +216,7 @@ export function PlanFormModal({ isOpen, plan, onClose, onSaved }: PlanFormModalP
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={creating ? 'Create plan' : 'Edit plan'} size="lg" dismissOnOutsideClick={false}>
+    <Modal isOpen={isOpen} onClose={onClose} title={creating ? (copyOf ? 'Duplicate plan' : 'Create plan') : 'Edit plan'} size="lg" dismissOnOutsideClick={false}>
       <form onSubmit={submit} className="space-y-5 px-6 py-5">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>

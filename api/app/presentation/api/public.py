@@ -20,10 +20,10 @@ from app.infrastructure.security.asset_signing import verify_asset
 from app.application.services.billing_account_service import BillingAccountService
 from app.application.services.account_email_service import AccountEmailService
 from app.presentation.api.abuse_guard import AbuseGuard, get_abuse_guard
-from app.application.services.contact_mail_service import ContactMailService
+from app.application.services.contact_message_service import ContactMessageService
 from app.presentation.api.dependencies import (
     get_account_email_service,
-    get_contact_mail_service,
+    get_contact_message_service,
     get_billing_account_service_bypass,
     get_public_content_service,
 )
@@ -225,11 +225,11 @@ async def get_public_contact(
 
 
 class ContactFormRequest(BaseModel):
-    name: str
-    email: str
-    company: Optional[str] = None
-    subject: str
-    message: str
+    name: str = Field(..., max_length=255)
+    email: str = Field(..., max_length=255)
+    company: Optional[str] = Field(default=None, max_length=255)
+    subject: str = Field(..., max_length=255)
+    message: str = Field(..., max_length=20000)
     turnstile_token: Optional[str] = None
 
 
@@ -243,16 +243,16 @@ async def submit_contact_form(
     form: ContactFormRequest,
     request: Request,
     guard: AbuseGuard = Depends(get_abuse_guard),
-    contact_mail: ContactMailService = Depends(get_contact_mail_service),
+    contact_messages: ContactMessageService = Depends(get_contact_message_service),
 ) -> ContactFormResponse:
-    """Logged, and mailed to the super admins when the Email page switches that on. 429 past its rate limit; 400 when Turnstile is on and fails."""
+    """Kept for the super admins, and mailed to them when the Email page switches that on. 429 past its rate limit; 400 when Turnstile is on and fails."""
     await guard.check(request, "contact", form.email, form.turnstile_token)
     try:
         logger.info(
             f"Contact form submission: name={form.name}, email={form.email}, "
             f"subject={form.subject}, company={form.company}"
         )
-        await contact_mail.forward(form.name, form.email, form.company, form.subject, form.message)
+        await contact_messages.submit(form.name, form.email, form.company, form.subject, form.message)
         return ContactFormResponse(
             success=True,
             message="Thank you for your message. We'll get back to you soon.",

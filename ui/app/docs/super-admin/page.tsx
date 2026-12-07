@@ -10,6 +10,7 @@ import { Navbar, Footer, PageVisibilityGuard } from '@/widgets/layout';
 import { ArrowLeft, Menu, X, Lock, ChevronRight, ChevronDown, Lightbulb, AlertTriangle, Info, Link as LinkIcon } from 'lucide-react';
 import { useRoleAccess } from '@/features/roles';
 import { apiRequest } from '@/shared/api';
+import { useScrollToHash } from '@/shared/hooks/useScrollToHash';
 
 interface DocContent {
   id: string;
@@ -104,6 +105,7 @@ export default function SuperAdminDocPage() {
   }, [hasAccess, authLoading]);
 
   const docContent = doc?.content;
+  useScrollToHash(Boolean(docContent));
   const toc = useMemo(() => {
     if (!docContent) return [];
     return generateToc(docContent);

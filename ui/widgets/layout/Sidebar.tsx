@@ -9,6 +9,7 @@ import {
   FileImage,
   Home,
   ImagePlay,
+  Inbox,
   Key,
   PanelLeft,
   PlayCircle,
@@ -24,6 +25,7 @@ import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
 import { useUser } from "@/entities/user";
 import { usePageVisibility } from "@/entities/page-visibility";
+import { useUnreadContactMessages } from "@/features/contact-messages";
 
 type TooltipPosition = { top: number; left: number };
 
@@ -65,6 +67,7 @@ type NavItemProps = {
   isCollapsed?: boolean;
   isDarkMode?: boolean;
   prefetch?: boolean;
+  badge?: number;
 };
 
 const NavItem = ({
@@ -75,15 +78,18 @@ const NavItem = ({
   isCollapsed = false,
   isDarkMode = false,
   prefetch,
+  badge = 0,
 }: NavItemProps) => {
   const tooltip = useCollapsedTooltip(isCollapsed);
+  const badgeText = badge > 99 ? "99+" : String(badge);
+  const ariaLabel = badge > 0 ? `${label}, ${badge} unread` : isCollapsed ? label : undefined;
 
   return (
     <>
     <Link
       href={href}
       prefetch={prefetch}
-      aria-label={isCollapsed ? label : undefined}
+      aria-label={ariaLabel}
       {...tooltip.handlers}
       className={`
         flex items-center gap-x-3 px-3 py-2.5 rounded-md text-sm font-medium relative
@@ -99,9 +105,22 @@ const NavItem = ({
         ${isCollapsed ? "justify-center py-3" : ""}
       `}
     >
-      <div className={`${isCollapsed ? "text-center w-6" : ""}`}>{icon}</div>
+      <div className={`${isCollapsed ? "text-center w-6 relative" : ""}`}>
+        {icon}
+        {isCollapsed && badge > 0 && (
+          <span data-testid="nav-badge-dot" className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-danger" />
+        )}
+      </div>
       <div className={`flex-1 flex items-center justify-between ${isCollapsed ? "hidden" : ""}`}>
         <span>{label}</span>
+        {badge > 0 && (
+          <span
+            data-testid="nav-badge"
+            className="h-5 min-w-[1.25rem] px-1.5 rounded-full bg-danger notification-count text-xs flex items-center justify-center font-medium"
+          >
+            {badgeText}
+          </span>
+        )}
       </div>
     </Link>
     <CollapsedTooltip label={label} position={tooltip.position} />
@@ -127,6 +146,7 @@ const Sidebar = ({
   const { isPageVisible } = usePageVisibility();
   const docsTooltip = useCollapsedTooltip(isCollapsed);
   const [isDarkMode, setIsDarkMode] = useState(false);
+  const unreadMessages = useUnreadContactMessages(user?.role === "super_admin");
 
   const toggleSidebar = () => {
     if (setIsCollapsed) {
@@ -369,6 +389,20 @@ const Sidebar = ({
             isDarkMode={isDarkMode}
             prefetch={false}
           />
+
+          {/* Contact form messages (super_admin only) */}
+          {user?.role === "super_admin" && (
+            <NavItem
+              href="/messages"
+              icon={<Inbox size={20} />}
+              label="Messages"
+              isActive={pathname === "/messages"}
+              isCollapsed={isCollapsed}
+              isDarkMode={isDarkMode}
+              prefetch={false}
+              badge={unreadMessages}
+            />
+          )}
 
           {/* Settings (all) */}
           <NavItem

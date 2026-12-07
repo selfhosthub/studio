@@ -50,7 +50,7 @@ ALTER TABLE prompts FORCE ROW LEVEL SECURITY;
 --   worker_join_tokens, worker_enrollments, worker_enrollment_requests,
 --   site_content,
 --   marketplace_catalogs, oauth_states, system_settings, documentation,
---   billing_settings, billing_plans, provider_events (deployment-wide; the super-admin writes
+--   billing_settings, billing_plans, provider_events, contact_messages (deployment-wide; the super-admin writes
 --   them under service posture and tenants read plans through the public
 --   projection),
 --   step_executions/iteration_executions (instance-scoped; reached only

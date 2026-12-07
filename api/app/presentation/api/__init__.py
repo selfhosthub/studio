@@ -13,6 +13,7 @@ from app.presentation.api import (
     auth,
     comfyui_marketplace,
     comfyui_packages_internal,
+    contact_messages,
     docs,
     instances,
     org_files,
@@ -68,6 +69,9 @@ def register_routers(app: FastAPI, api_prefix: str = "/api/v1") -> None:
     app.include_router(users.router, prefix=f"{api_prefix}/users", tags=["Users"])
     app.include_router(billing.router, prefix=f"{api_prefix}/billing", tags=["Billing"])
     app.include_router(email.router, prefix=f"{api_prefix}/email", tags=["Email"])
+    app.include_router(
+        contact_messages.router, prefix=f"{api_prefix}/contact-messages", tags=["Contact Messages"]
+    )
     app.include_router(setup.router, prefix=f"{api_prefix}/setup", tags=["Setup"])
     app.include_router(quotas.router, prefix=f"{api_prefix}/quotas", tags=["Quotas"])
     # workflows_marketplace must precede workflows: avoids /{workflow_id} catch-all

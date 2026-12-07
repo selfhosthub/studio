@@ -63,6 +63,12 @@ class AccountEmailService:
     async def _site_name(self) -> str:
         return (await self.email_service.get_settings()).from_name or "Studio"
 
+    async def _org_name(self, user: User) -> Optional[str]:
+        if self.organization_repository is None:
+            return None
+        organization = await self.organization_repository.get_by_id(user.organization_id)
+        return organization.name if organization else None
+
     def _link(self, purpose: TokenPurpose, raw: str) -> str:
         return f"{self.frontend_url}{LINK_PATHS[purpose]}?token={raw}"
 
@@ -202,13 +208,15 @@ class AccountEmailService:
             user, TokenPurpose.INVITE, {"invited_by_id": str(invited_by_id)} if invited_by_id else None
         )
         site = await self._site_name()
+        org = await self._org_name(user)
         who = f"{invited_by} invited you" if invited_by else "You are invited"
+        where = f"{org} on {site}" if org else site
         await self._send(
             user,
             "invite",
             f"You are invited to {site}",
             [
-                f"{who} to join {site}. Choose a password to finish setting up your account. The link works for 7 days.",
+                f"{who} to join {where}. Choose a password to finish setting up your account. The link works for 7 days.",
                 f"Your username is {user.username}.",
             ],
             action=("Set my password", link),
@@ -248,13 +256,15 @@ class AccountEmailService:
 
     async def welcome(self, user: User, invited_by: Optional[str]) -> None:
         site = await self._site_name()
+        org = await self._org_name(user)
         who = f"{invited_by} created" if invited_by else "An administrator created"
+        where = f"in {org} on {site}" if org else f"on {site}"
         await self._send(
             user,
             "welcome",
             f"Welcome to {site}",
             [
-                f"{who} an account for you. Sign in with your username, {user.username}, and the password they gave you.",
+                f"{who} an account for you {where}. Sign in with your username, {user.username}, and the password they gave you.",
                 "Change your password after you sign in, under Settings, then Account.",
             ],
             action=("Sign in", f"{self.frontend_url}/login"),

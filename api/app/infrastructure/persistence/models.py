@@ -2414,6 +2414,32 @@ class RateLimitCounterModel(Base):
     __table_args__ = (Index("ix_rate_limit_counters_window", "window_start"),)
 
 
+class ContactMessageModel(Base):
+    """A message sent through the public contact form."""
+
+    __tablename__ = "contact_messages"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), nullable=False)
+    company: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    read_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=False, default=lambda: datetime.now(UTC), server_default=text("now()")
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+        server_default=text("now()"),
+    )
+
+    __table_args__ = (Index("ix_contact_messages_created", "created_at"),)
+
+
 # Every Session refuses to store a plaintext secret.
 from app.infrastructure.persistence.stored_secret_guard import install_stored_secret_guard  # noqa: E402
 

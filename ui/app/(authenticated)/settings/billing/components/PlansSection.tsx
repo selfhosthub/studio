@@ -19,6 +19,7 @@ import {
 } from '@/shared/ui';
 import { deleteBillingPlan, type BillingPlan, type QuotaName } from '@/shared/api';
 import { useToast } from '@/features/toast';
+import { refreshSetupChecklist } from '@/features/setup-checklist';
 import { UNLIMITED, annualPricing, formatPlanPrice, formatQuotaValue } from '@/features/billing';
 import { errorMessage, formatPrice, quotaField } from '../format';
 import { PlanFormModal } from './PlanFormModal';
@@ -40,7 +41,7 @@ const LINE_LABELS: Record<QuotaName, string> = {
   providers: 'Providers',
 };
 
-type Editing = { plan: BillingPlan | null } | null;
+type Editing = { plan: BillingPlan | null; copyOf?: BillingPlan } | null;
 
 // One quota line: a number, Unlimited for a plan without a limit, or a dash for a pack that adds nothing.
 function QuotaLine({ plan, quota }: { plan: BillingPlan; quota: QuotaName }) {
@@ -84,6 +85,7 @@ export function PlansSection({ plans, onChanged }: PlansSectionProps) {
     const created = editing?.plan === null;
     setEditing(null);
     toast({ title: created ? 'Plan created' : 'Plan saved', variant: 'success' });
+    refreshSetupChecklist();
     await onChanged();
   };
 
@@ -97,7 +99,7 @@ export function PlansSection({ plans, onChanged }: PlansSectionProps) {
         <button
           type="button"
           className="btn-primary"
-          title="Add a plan or an add-on pack. A priced one is created in Stripe when saved."
+          title="Add a plan or an add-on pack. A priced one is created in Stripe when it is enabled."
           onClick={() => setEditing({ plan: null })}
         >
           Create
@@ -175,7 +177,7 @@ export function PlansSection({ plans, onChanged }: PlansSectionProps) {
                           title={
                             plan.synced
                               ? 'Its product and price exist in Stripe, so it can be bought.'
-                              : 'Stripe has no price for it yet. Configure Stripe and save the plan to create one.'
+                              : 'Stripe has no price for it yet. Configure Stripe and enable the plan to create one.'
                           }
                         />
                       )}
@@ -187,6 +189,13 @@ export function PlansSection({ plans, onChanged }: PlansSectionProps) {
                         onClick={() => setEditing({ plan })}
                       >
                         Edit
+                      </ActionButton>
+                      <ActionButton
+                        variant="secondary"
+                        title="Start a new plan from this one. The copy starts inactive and does not share its Stripe price."
+                        onClick={() => setEditing({ plan: null, copyOf: plan })}
+                      >
+                        Duplicate
                       </ActionButton>
                       {(plan.subscribers ?? 0) > 0 ? (
                         <Link
@@ -216,9 +225,10 @@ export function PlansSection({ plans, onChanged }: PlansSectionProps) {
 
       {editing && (
         <PlanFormModal
-          key={editing.plan ? editing.plan.id : NEW_PLAN_KEY}
+          key={editing.plan ? editing.plan.id : editing.copyOf ? `copy-${editing.copyOf.id}` : NEW_PLAN_KEY}
           isOpen
           plan={editing.plan}
+          copyOf={editing.copyOf}
           onClose={() => setEditing(null)}
           onSaved={saved}
         />

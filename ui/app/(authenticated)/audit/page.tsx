@@ -44,7 +44,7 @@ const SEVERITY_FILTERS = ['all', 'info', 'warning', 'critical'] as const;
 const RESOURCE_TYPE_FILTERS = [
   'all', 'secret', 'credential', 'user', 'organization', 'workflow', 'instance',
   'instance_step', 'file', 'provider', 'package', 'billing_settings', 'billing_plan',
-  'subscription', 'quota', 'email_settings', 'audit_log',
+  'subscription', 'quota', 'email_settings', 'contact_message', 'audit_log',
 ] as const;
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -62,6 +62,7 @@ const resourceTypeLabels: Record<string, { one: string; many: string }> = {
   package: { one: 'package', many: 'Packages' },
   billing_settings: { one: 'billing settings', many: 'Billing Settings' },
   email_settings: { one: 'email settings', many: 'Email Settings' },
+  contact_message: { one: 'contact message', many: 'Contact Messages' },
   billing_plan: { one: 'plan', many: 'Plans' },
   subscription: { one: 'subscription', many: 'Subscriptions' },
   quota: { one: 'quota', many: 'Quotas' },
@@ -86,6 +87,7 @@ const resourceTypeIcons: Record<string, React.ReactNode> = {
   package: <Package size={16} />,
   billing_settings: <CreditCard size={16} />,
   email_settings: <Mail size={16} />,
+  contact_message: <Mail size={16} />,
   billing_plan: <CreditCard size={16} />,
   subscription: <CreditCard size={16} />,
   quota: <Gauge size={16} />,

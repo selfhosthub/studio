@@ -83,6 +83,7 @@ from app.application.interfaces.event_bus import EventBus
 from app.application.services.audit_service import AuditService
 from app.application.services.email_service import EmailService
 from app.application.services.contact_mail_service import ContactMailService
+from app.application.services.contact_message_service import ContactMessageService
 from app.application.services.setup_checklist_service import SetupChecklistService
 from app.application.services.notification_email_service import NotificationEmailService
 from app.application.services.account_email_service import AccountEmailService
@@ -581,7 +582,10 @@ async def get_setup_checklist_service(
     session: AsyncSession = Depends(get_db_session_service),
 ) -> SetupChecklistService:
     """Super-admin only: reads deployment-wide settings, so service posture."""
-    from app.infrastructure.repositories.billing_repository import SQLAlchemyBillingSettingsRepository
+    from app.infrastructure.repositories.billing_repository import (
+        SQLAlchemyBillingPlanRepository,
+        SQLAlchemyBillingSettingsRepository,
+    )
     from app.infrastructure.repositories.email_repository import (
         SQLAlchemyEmailSettingsRepository,
         SQLAlchemyOutboundEmailRepository,
@@ -592,6 +596,7 @@ async def get_setup_checklist_service(
         email_settings=SQLAlchemyEmailSettingsRepository(session),
         outbox=SQLAlchemyOutboundEmailRepository(session),
         billing_settings=SQLAlchemyBillingSettingsRepository(session),
+        billing_plans=SQLAlchemyBillingPlanRepository(session),
         frontend_url=settings.FRONTEND_URL,
         public_api_url=settings.external_api_base,
         stripe_configured=settings.stripe_configured,
@@ -609,6 +614,16 @@ async def get_contact_mail_service(
         organizations=SQLAlchemyOrganizationRepository(session),
         users=SQLAlchemyUserRepository(session),
     )
+
+
+async def get_contact_message_service(
+    session: AsyncSession = Depends(get_db_session_service),
+    mail: ContactMailService = Depends(get_contact_mail_service),
+) -> ContactMessageService:
+    """The public form stores without a user and the inbox is super-admin only, so service posture."""
+    from app.infrastructure.repositories.contact_message_repository import SQLAlchemyContactMessageRepository
+
+    return ContactMessageService(repository=SQLAlchemyContactMessageRepository(session), mail=mail)
 
 
 async def get_notification_email_service(

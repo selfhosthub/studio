@@ -321,7 +321,7 @@ export default function PricingPage() {
           </div>
         ) : (
           <>
-            <div className="plan-grid mx-auto max-w-7xl">
+            <div className="plan-grid">
               {plans.map((plan) => (
                 <PlanCard key={plan.id} plan={plan} cycle={cycle} trialDays={trialDays} name={name} />
               ))}

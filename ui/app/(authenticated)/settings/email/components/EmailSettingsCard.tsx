@@ -207,8 +207,8 @@ export function EmailSettingsCard({ settings, onSaved }: EmailSettingsCardProps)
           onChange={(e) => set('contact_to_super_admins', e.target.checked)}
         />
         <div>
-          <label htmlFor="email-contact" className="block text-sm font-medium text-primary">Send contact form messages to super admins</label>
-          <p className="form-helper">Each message from the public contact form is emailed to every super admin, and replying answers the sender.</p>
+          <label htmlFor="email-contact" className="block text-sm font-medium text-primary">Also email contact form messages to super admins</label>
+          <p className="form-helper">Every message from the public contact form is kept in Studio under Messages. This adds a copy by email to every super admin, and replying answers the sender.</p>
         </div>
       </div>
 

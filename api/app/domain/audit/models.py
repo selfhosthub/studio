@@ -98,6 +98,7 @@ class ResourceType(str, Enum):
     SUBSCRIPTION = "subscription"
     QUOTA = "quota"
     EMAIL_SETTINGS = "email_settings"
+    CONTACT_MESSAGE = "contact_message"
 
 
 @dataclass

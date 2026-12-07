@@ -191,8 +191,8 @@ class BillingAdminService:
         return plan
 
     async def _sync(self, plan: BillingPlan) -> BillingPlan:
-        """Push a priced plan to the provider when one is configured."""
-        if self.provider is None or plan.price_cents <= 0:
+        """Push an enabled, priced plan to the provider when one is configured."""
+        if self.provider is None or plan.price_cents <= 0 or not plan.is_active:
             return plan
         try:
             product_id, price_id = await self.provider.sync_plan(plan)

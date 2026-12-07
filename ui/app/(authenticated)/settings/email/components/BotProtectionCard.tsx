@@ -42,7 +42,7 @@ export function BotProtectionCard({ settings, onSaved }: BotProtectionCardProps)
   };
 
   return (
-    <div className="card space-y-4">
+    <div id="bot-protection" className="card scroll-mt-20 space-y-4">
       <div>
         <h2 className="section-title">Bot protection</h2>
         <p className="mt-1 text-sm text-muted">

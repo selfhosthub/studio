@@ -406,4 +406,5 @@ export {
 
 export * from './billing';
 export * from './email';
+export * from './contactMessages';
 export * from './setup';

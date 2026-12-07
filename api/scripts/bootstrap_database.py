@@ -40,7 +40,10 @@ from app.infrastructure.auth.password import hash_password
 from app.infrastructure.storage.workspace import ensure_org_workspace
 
 # Import ORM models
+from app.domain.billing.defaults import default_plans
+from app.domain.billing.models import PlanKind
 from app.infrastructure.persistence.models import (
+    BillingPlanModel,
     OrganizationModel,
     OrganizationSecretModel,
     UserModel,
@@ -49,6 +52,7 @@ from app.infrastructure.security.credential_encryption import get_credential_enc
 
 # SQLAlchemy
 from sqlalchemy import event, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from app.infrastructure.persistence.database import DATABASE_URL
 
@@ -288,6 +292,45 @@ async def create_entitlement_token_secret(
     logger.info(f"Created ENTITLEMENT_TOKEN secret ({status})")
 
 
+async def create_default_plans(session: AsyncSession) -> int:
+    """Add the disabled base plans when the deployment has no base plan; returns how many were added."""
+    existing = await session.execute(
+        select(BillingPlanModel.id).where(BillingPlanModel.kind == PlanKind.PLAN.value).limit(1)
+    )
+    if existing.scalar_one_or_none() is not None:
+        logger.info("Base plans already exist, skipping default plans")
+        return 0
+    rows = [
+        {
+            "id": plan.id,
+            "name": plan.name,
+            "slug": plan.slug,
+            "kind": plan.kind.value,
+            "description": plan.description,
+            "price_cents": plan.price_cents,
+            "currency": plan.currency,
+            "interval": plan.interval.value,
+            "quotas": plan.quotas.model_dump(),
+            "is_active": plan.is_active,
+            "is_default": plan.is_default,
+            "sort_order": plan.sort_order,
+            "plan_metadata": {},
+            "created_at": plan.created_at,
+            "updated_at": plan.updated_at,
+        }
+        for plan in default_plans()
+    ]
+    result = await session.execute(
+        pg_insert(BillingPlanModel)
+        .values(rows)
+        .on_conflict_do_nothing(index_elements=[BillingPlanModel.slug])
+        .returning(BillingPlanModel.slug)
+    )
+    added = len(result.scalars().all())
+    logger.info(f"Created {added} default plans, all disabled")
+    return added
+
+
 async def bootstrap():
     """Run the bootstrap process."""
     # Check if running in development/e2e mode (auto-credentials)
@@ -322,6 +365,7 @@ async def bootstrap():
         session_factory = get_session_factory()
         async with session_factory() as session:
             await create_super_organization(session)
+            await create_default_plans(session)
             await session.commit()
         await dispose_engine()
 
@@ -344,6 +388,7 @@ async def bootstrap():
         # 2. Create super admin user with that org_id (if credentials provided)
         # 3. Create protected ENTITLEMENT_TOKEN secret (if admin created)
         org_id = await create_super_organization(session)
+        await create_default_plans(session)
 
         if admin_password and admin_email:
             admin_id = await create_super_admin(

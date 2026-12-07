@@ -42,6 +42,8 @@ export const TIMEOUTS = {
   NOTIFICATION_DISMISS: 5000,
   /** How long the cached notification list is served without a refetch */
   NOTIFICATIONS_STALE: 30000,
+  /** How often the nav refetches the unread contact message count */
+  CONTACT_MESSAGES_POLL: 60000,
   /** Countdown interval for timers */
   COUNTDOWN_INTERVAL: 1000,
   /** Fade-out animation delay for toasts/notifications */
@@ -50,6 +52,8 @@ export const TIMEOUTS = {
   LAYOUT_SETTLE: 150,
   /** Temporary highlight ring on scrolled-to elements */
   HIGHLIGHT_RING: 2000,
+  /** How long a page waits for the element its address hash names to render */
+  HASH_TARGET_WAIT: 5000,
   /** One paint tick before triggering a mount transition */
   MOUNT_TICK: 10,
   /** Brief delay before a post-action redirect */

@@ -6,6 +6,7 @@ import { Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ErrorState, LoadingState } from '@/shared/ui';
 import { useRoleAccess } from '@/features/roles';
+import { useScrollToHash } from '@/shared/hooks/useScrollToHash';
 import { useBillingAdmin } from './hooks/useBillingAdmin';
 import { SettingsCard } from './components/SettingsCard';
 import { PlansSection } from './components/PlansSection';
@@ -28,6 +29,7 @@ function BillingSettingsContent() {
   const params = useSearchParams();
   const requested = params.get('section');
   const section: SectionId = isSection(requested) ? requested : 'settings';
+  useScrollToHash(Boolean(hasAccess && !billing.loading && billing.settings && !billing.error) && section === 'settings');
 
   if (accessLoading) return <LoadingState message="Loading billing..." />;
   if (!hasAccess) return null;

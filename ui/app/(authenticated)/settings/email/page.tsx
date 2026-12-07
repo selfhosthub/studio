@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ErrorState, LoadingState } from '@/shared/ui';
 import { useRoleAccess } from '@/features/roles';
+import { useScrollToHash } from '@/shared/hooks/useScrollToHash';
 import { errorMessage } from '@/features/billing/format';
 import { getEmailSettings, listOutboundEmails, type EmailSettings, type OutboundEmail } from '@/shared/api';
 import { EmailSettingsCard } from './components/EmailSettingsCard';
@@ -41,6 +42,8 @@ export default function EmailSettingsPage() {
     setFailing(onlyFailing);
     void reloadEmails(onlyFailing);
   };
+
+  useScrollToHash(Boolean(hasAccess && settings && !error));
 
   useEffect(() => {
     if (!hasAccess) return;
