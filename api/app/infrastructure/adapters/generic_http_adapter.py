@@ -74,6 +74,7 @@ class GenericHTTPAdapter(BaseProviderAdapter):
         )
 
         self.request_config = adapter_config.get("request_mapping", {})
+        self.default_headers = adapter_config.get("default_headers") or {}
         self.response_config = adapter_config.get("response_mapping", {})
         self.error_config = error_config
         self.webhook_config = provider_config.get("webhook_config", {})
@@ -248,9 +249,13 @@ class GenericHTTPAdapter(BaseProviderAdapter):
         if credentials is not None:
             context["credentials"] = credentials
 
-        headers = self._render_template_dict(
-            self.request_config.get("headers", {}), context
-        )
+        # Provider default_headers sit under the rendered request headers.
+        headers = {
+            **self.default_headers,
+            **self._render_template_dict(
+                self.request_config.get("headers", {}), context
+            ),
+        }
 
         param_mapping = (
             service_config.get("parameter_mapping", {}) if service_config else {}
