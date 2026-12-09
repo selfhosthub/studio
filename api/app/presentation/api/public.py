@@ -19,11 +19,13 @@ from app.infrastructure.maintenance import state as maintenance_state
 from app.infrastructure.security.asset_signing import verify_asset, verify_file
 from app.application.interfaces import EntityNotFoundError
 from app.domain.instance.models import RUNNING_STATUSES
+from app.domain.org_file.models import ResourceStatus
 from app.domain.instance.repository import InstanceRepository
 from app.application.services.org_file import OrgFileService
 from app.application.services.billing_account_service import BillingAccountService
 from app.application.services.account_email_service import AccountEmailService
 from app.presentation.api.abuse_guard import AbuseGuard, get_abuse_guard
+from app.presentation.api.branding_assets import ASSET_FILENAME, branding_dir
 from app.application.services.contact_message_service import ContactMessageService
 from app.presentation.api.dependencies import (
     get_account_email_service,
@@ -75,6 +77,35 @@ async def get_avatar(org_id: UUID, filename: str) -> FileResponse:
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "public, max-age=300",
         },
+    )
+
+
+# An uploaded SVG is shown as an image only: no scripts, no outside loads, no framing.
+_SVG_POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox"
+
+
+@router.get("/branding-assets/{org_id}/{filename}")
+async def get_branding_asset(org_id: UUID, filename: str) -> FileResponse:
+    """Serve an uploaded logo or favicon. Unauthenticated, branding dir only."""
+    if not ASSET_FILENAME.match(filename):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+
+    asset_path = branding_dir(org_id) / filename
+    if not asset_path.is_file():  # codeql[py/path-injection]
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+
+    is_svg = filename.endswith(".svg")
+    headers = {
+        "Content-Disposition": "inline",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "public, max-age=31536000, immutable",
+    }
+    if is_svg:
+        headers["Content-Security-Policy"] = _SVG_POLICY
+    return FileResponse(
+        path=str(asset_path),  # codeql[py/path-injection]
+        media_type="image/svg+xml" if is_svg else "image/png",
+        headers=headers,
     )
 
 
@@ -174,6 +205,38 @@ async def get_signed_file(
     )
 
 
+@router.get("/media/{file_id}")
+async def get_public_media(
+    file_id: UUID,
+    files: OrgFileService = Depends(get_org_file_service_bypass),
+) -> FileResponse:
+    """Serve a file the super admin made public. Unauthenticated; anything else is 404."""
+    resource = await files.get_resource(file_id)
+    if resource is None or not resource.is_public or resource.status == ResourceStatus.DELETED:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    try:
+        file_path, mime_type = await files.get_resource_file_path(
+            file_id, organization_id=resource.organization_id
+        )
+    except EntityNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    if not file_path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+
+    headers = {
+        "Content-Disposition": "inline",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "public, max-age=300",
+    }
+    if mime_type == "image/svg+xml":
+        headers["Content-Security-Policy"] = _SVG_POLICY
+    return FileResponse(
+        path=str(file_path),
+        media_type=mime_type or "application/octet-stream",
+        headers=headers,
+    )
+
+
 class MaintenanceStatusResponse(BaseModel):
     maintenance_mode: bool  # site is down
     warning_mode: bool = False  # countdown warning active
@@ -197,6 +260,8 @@ class BrandingResponse(BaseModel):
     company_name: str
     short_name: str
     logo_url: Optional[str] = None
+    favicon_url: Optional[str] = None
+    home_logo_height: Optional[int] = None
     primary_color: str
     secondary_color: str
     accent_color: str

@@ -166,7 +166,7 @@ Stateless GPU workers that spin up on demand. **Planned, not implemented.**
 | `docker-compose.yml` | Production compose - Split and Core both use this file (different image choices and host layout) |
 | `workers/docker-compose.yml` | Worker-only hosts (pre-built GHCR images) |
 | `workers/docker-compose.gpu.yml` | GPU device reservation override for workers |
-| `deploy/.env.example` | Production env template |
+| `templates/.env.example` in studio-console | Production settings template, with each setting's values and default |
 | `Dockerfile` | Core image (API + UI + general/transfer workers) |
 | `Dockerfile.full` | Full image (everything + PostgreSQL) |
 | `api/Dockerfile` | API-only image |

@@ -1474,6 +1474,11 @@ class OrgFileModel(Base):
     # Active variant for its (step, iteration_index) slot; downstream uses only selected.
     is_selected: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
+    # Served without login from /public/media/{id}; only the super admin sets it
+    is_public: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+
     # Worker that produced this resource (set when remote workers upload files)
     worker_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), nullable=True, index=True

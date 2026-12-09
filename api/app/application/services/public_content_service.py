@@ -56,6 +56,8 @@ class PublicContentService:
             "company_name": branding.get("company_name", ""),
             "short_name": branding.get("short_name", ""),
             "logo_url": branding.get("logo_url"),
+            "favicon_url": branding.get("favicon_url"),
+            "home_logo_height": branding.get("home_logo_height"),
             "primary_color": branding.get("primary_color", "#3B82F6"),
             "secondary_color": branding.get("secondary_color", "#10B981"),
             "accent_color": branding.get("accent_color", "#F59E0B"),

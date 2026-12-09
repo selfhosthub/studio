@@ -33,6 +33,8 @@ export interface FileResource {
   metadata?: Record<string, unknown>;
   has_thumbnail?: boolean;
   is_selected?: boolean;
+  is_public?: boolean;
+  public_url?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -77,6 +79,7 @@ export interface FileListQuery {
   search?: string;
   fileType?: string;
   source?: string;
+  isPublic?: boolean;
   sortBy?: FileSortField;
   sortDir?: 'asc' | 'desc';
 }
@@ -87,6 +90,7 @@ export async function getFiles(page: number = 1, limit: number = 20, query: File
   if (search) params.set('search', search);
   if (query.fileType && query.fileType !== 'all') params.set('file_type', query.fileType);
   if (query.source && query.source !== 'all') params.set('source', query.source);
+  if (query.isPublic !== undefined) params.set('is_public', String(query.isPublic));
   if (query.sortBy) params.set('sort_by', query.sortBy);
   if (query.sortDir) params.set('sort_dir', query.sortDir);
   return apiRequest<FileListResponse>(`/files?${params.toString()}`);
@@ -129,8 +133,20 @@ export async function deleteFile(fileId: string): Promise<void> {
 }
 
 /** Keep-variants: make this file the selected variant for its slot; deselects siblings. */
+export async function getFile(fileId: string): Promise<FileResource> {
+  return apiRequest<FileResource>(`/files/${fileId}`);
+}
+
 export async function selectFile(fileId: string): Promise<FileResource> {
   return apiRequest<FileResource>(`/files/${fileId}/select`, { method: 'PATCH' });
+}
+
+/** Super admin: make a system org image or video public (served without login) or private. */
+export async function setFilePublic(fileId: string, isPublic: boolean): Promise<FileResource> {
+  return apiRequest<FileResource>(`/files/${fileId}/public`, {
+    method: 'PATCH',
+    body: JSON.stringify({ is_public: isPublic }),
+  });
 }
 
 export async function reorderJobFiles(jobId: string, resourceIds: string[]): Promise<FileResource[]> {

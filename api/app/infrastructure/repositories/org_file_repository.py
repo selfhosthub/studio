@@ -88,6 +88,8 @@ def _organization_conditions(
         conditions.append(_is_kind(query.kind))
     if query.source:
         conditions.append(OrgFileModel.source == query.source)
+    if query.is_public is not None:
+        conditions.append(OrgFileModel.is_public == query.is_public)
     return conditions
 
 
@@ -142,6 +144,7 @@ class SQLAlchemyOrgFileRepository(OrgFileRepository):
             has_thumbnail=model.has_thumbnail,
             display_order=model.display_order,
             is_selected=model.is_selected,
+            is_public=model.is_public,
             created_at=model.created_at,
             updated_at=model.updated_at,
         )
@@ -169,6 +172,7 @@ class SQLAlchemyOrgFileRepository(OrgFileRepository):
             has_thumbnail=entity.has_thumbnail,
             display_order=entity.display_order,
             is_selected=entity.is_selected,
+            is_public=entity.is_public,
         )
 
     async def create(self, resource: OrgFile) -> OrgFile:
@@ -313,6 +317,7 @@ class SQLAlchemyOrgFileRepository(OrgFileRepository):
         model.has_thumbnail = resource.has_thumbnail
         model.checksum = resource.checksum
         model.is_selected = resource.is_selected
+        model.is_public = resource.is_public
 
         await self.session.flush()
         await self.session.refresh(model)

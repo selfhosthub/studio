@@ -1,11 +1,13 @@
 // ui/widgets/layout/PublicNavbar.tsx
 
 import Link from 'next/link';
-import Image from 'next/image';
 import { serverFetch } from '@/shared/lib/page-visibility';
 import { API_VERSION } from '@/shared/lib/config';
 import DarkModeToggle from './DarkModeToggle';
 import NavPageLinks from './NavPageLinks';
+import { BrandLogo } from '@/shared/ui/BrandLogo';
+import FloatingLogo from './FloatingLogo';
+import { BAR_LOGO_HEIGHT } from './logoSizes';
 
 const defaultPrimaryColor = '#3B82F6';
 
@@ -40,6 +42,7 @@ export default async function PublicNavbar() {
 
   const shortName = brandingData?.short_name || '';
   const logoUrl = brandingData?.logo_url || null;
+  const homeLogoHeight = Number(brandingData?.home_logo_height) || 0;
   const companyName = brandingData?.org_name || brandingData?.company_name || '';
   const primaryColor = brandingData?.primary_color || defaultPrimaryColor;
 
@@ -50,14 +53,13 @@ export default async function PublicNavbar() {
           {/* Logo */}
           <div className="flex items-center">
             <Link href="/" className="flex items-center">
-              {logoUrl ? (
-                <Image
+              {logoUrl && homeLogoHeight > BAR_LOGO_HEIGHT ? (
+                <FloatingLogo src={logoUrl} alt={companyName || 'Logo'} height={homeLogoHeight} /> /* defaults-ok: alt text when the site has no name */
+              ) : logoUrl ? (
+                <BrandLogo
                   src={logoUrl}
                   alt={companyName || 'Logo'}
-                  width={120}
-                  height={40}
                   className="h-8 md:h-10 w-auto"
-                  priority
                 />
               ) : shortName ? (
                 <span className="text-xl font-bold md:text-2xl text-info">

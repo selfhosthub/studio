@@ -345,7 +345,7 @@ export function useSiteSettings() {
   };
 
   // Feature block management
-  const addFeature = () => {
+  const addFeature = (): string => {
     const newId = Date.now().toString();
     const newSortOrder = features.length;
     setFeatures([
@@ -362,6 +362,7 @@ export function useSiteSettings() {
         visible: true,
       },
     ]);
+    return newId;
   };
 
   const removeFeature = async (index: number) => {

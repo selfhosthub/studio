@@ -63,6 +63,9 @@ class OrgFile(AggregateRoot):
     # The active variant for its (step, iteration_index) slot; downstream uses only selected.
     is_selected: bool = True
 
+    # Served without login; only the super admin sets it, on the system org's media
+    is_public: bool = False
+
     @field_validator("status", mode="before")
     @classmethod
     def convert_status_to_enum(cls, v):
@@ -181,7 +184,7 @@ class OrgFile(AggregateRoot):
         """Make exactly one variant selected per slot touched by `fresh_ids`.
 
         The newest fresh variant (by display_order, then id) wins its slot; every
-        other variant in that slot — batch siblings and prior generations — is
+        other variant in that slot - batch siblings and prior generations - is
         deselected. Returns the resources whose is_selected changed."""
         fresh = [r for r in resources if r.id in fresh_ids]
         if not fresh:

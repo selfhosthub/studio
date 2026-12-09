@@ -301,6 +301,8 @@ export {
   deleteFile,
   getFilesUsage,
   selectFile,
+  getFile,
+  setFilePublic,
   replaceFile,
   uploadFile,
   uploadFiles,

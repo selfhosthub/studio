@@ -7,9 +7,11 @@ import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { useUser } from '@/entities/user';
 import { useToast } from '@/features/toast';
-import { useOrgSettings } from '@/entities/organization';
+import { useBranding, useOrgSettings } from '@/entities/organization';
+import { useConfirm } from '@/shared/ui/ConfirmDialog';
+import { siteAssetRole } from '../lib/siteAssets';
 import { useFiles } from '@/features/files';
-import { downloadFile, uploadFiles } from '@/shared/api';
+import { downloadFile, setFilePublic, uploadFiles } from '@/shared/api';
 import { asOutputResources, type FileListQuery } from '@/shared/api/files';
 import { OrgFile } from '@/shared/types/api';
 import { DEFAULT_PAGE_SIZE } from '@/shared/lib/pagination';
@@ -26,6 +28,10 @@ export function useFileManager(query: FileListQuery = EMPTY_QUERY) {
   const { user, status: authStatus } = useUser();
   const { toast } = useToast();
   const { settings: orgSettings, updateSettings } = useOrgSettings();
+  const { branding } = useBranding();
+  const confirm = useConfirm();
+  const siteAsset = (resource: OrgFile) =>
+    user?.role === 'super_admin' ? siteAssetRole(resource.id, branding) : null;
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useListPref<number>('files', 'pageSize', DEFAULT_PAGE_SIZE, isPageSize);
@@ -50,9 +56,7 @@ export function useFileManager(query: FileListQuery = EMPTY_QUERY) {
 
   // Redirect in useEffect to avoid setState-during-render warnings
   useEffect(() => {
-    if (authStatus === 'authenticated' && user?.role === 'super_admin') {
-      router.push('/dashboard');
-    } else if (authStatus === 'unauthenticated') {
+    if (authStatus === 'unauthenticated') {
       router.push('/login');
     }
   }, [authStatus, user?.role, router]);
@@ -74,6 +78,29 @@ export function useFileManager(query: FileListQuery = EMPTY_QUERY) {
       document.body.removeChild(a);
     } catch {
       toast({ title: 'Download failed', description: 'Failed to download file', variant: 'destructive' });
+    }
+  };
+
+  const handleTogglePublic = async (resource: OrgFile) => {
+    const role = siteAsset(resource);
+    if (resource.is_public && role && !(await confirm({
+      title: `Make the ${role} private?`,
+      message: `This file is the ${role}. Making it private removes it from every page.`,
+      confirmLabel: 'Make private',
+      variant: 'danger',
+    }))) {
+      return;
+    }
+    try {
+      await setFilePublic(resource.id, !resource.is_public);
+      queryClient.invalidateQueries({ queryKey: ['files'] });
+      refetch();
+    } catch (err) {
+      toast({
+        title: resource.is_public ? 'Could not make private' : 'Could not make public',
+        description: err instanceof Error ? err.message : undefined,
+        variant: 'destructive',
+      });
     }
   };
 
@@ -127,6 +154,9 @@ export function useFileManager(query: FileListQuery = EMPTY_QUERY) {
     updateSettings,
     // Download
     handleDownload,
+    // Public or private (super admin)
+    handleTogglePublic,
+    siteAsset,
     // Upload
     isUploading,
     uploadError,

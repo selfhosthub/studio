@@ -20,9 +20,12 @@ function bulletList(lines: string[]): string {
 }
 
 // Confirm text naming the files and the run steps that lose them.
-export function deleteFilesMessage(names: string[], runs: FileRunUsage[] | null): string {
+export function deleteFilesMessage(names: string[], runs: FileRunUsage[] | null, siteNotes: string[] = []): string {
   const plural = names.length > 1 ? 's' : '';
   const parts = [`Delete ${names.length} selected file${plural}? This cannot be undone.`, bulletList(names)];
+  if (siteNotes.length > 0) {
+    parts.push(`Branding uses these, and every page loses them:\n${bulletList(siteNotes)}`);
+  }
   if (runs === null) {
     parts.push('Runs that hold these files lose them.');
   } else if (runs.length > 0) {
@@ -40,6 +43,7 @@ export function useFileSelection(
   filteredFiles: OrgFile[],
   deps: { searchTerm: string; fileTypeFilter: string; sourceFilter: string; page: number },
   refetch: () => void,
+  siteAsset: (file: OrgFile) => string | null = () => null,
 ) {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
@@ -95,10 +99,15 @@ export function useFileSelection(
       return file ? getDisplayFilename(file) : id;
     });
     const runs = await getFilesUsage(ids).catch(() => null);
+    const siteNotes = ids.flatMap((id) => {
+      const file = byId.get(id);
+      const role = file && siteAsset(file);
+      return role ? [`${getDisplayFilename(file)} is the ${role}`] : [];
+    });
 
     if (!(await confirm({
       title: 'Delete files',
-      message: deleteFilesMessage(names, runs),
+      message: deleteFilesMessage(names, runs, siteNotes),
       confirmLabel: 'Delete',
       variant: 'danger',
     }))) {

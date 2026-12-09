@@ -8,11 +8,31 @@ import React, { createContext, useContext, useState, useEffect, useCallback, Rea
 import { useUser } from '@/entities/user';
 import { getOrganization, getPublicBranding } from '@/shared/api';
 import { useApiStatus } from '@/shared/hooks/useApiStatus';
+import { resolveUploadUrl } from '@/shared/lib/config';
+
+const DEFAULT_FAVICON = '/favicon.ico';
+
+/** Point every icon link in the head at the branding favicon, or back at the default. */
+export function applyFavicon(faviconUrl: string | null | undefined): void {
+  const href = resolveUploadUrl(faviconUrl) || DEFAULT_FAVICON;
+  const links = document.querySelectorAll<HTMLLinkElement>("link[rel~='icon']");
+  if (links.length === 0) {
+    const link = document.createElement('link');
+    link.rel = 'icon';
+    link.href = href;
+    document.head.appendChild(link);
+    return;
+  }
+  links.forEach((link) => {
+    link.href = href;
+  });
+}
 
 export interface BrandingConfig {
   companyName: string;
   shortName: string;
   logoUrl: string | null;
+  faviconUrl?: string | null;
   primaryColor: string;
   secondaryColor: string;
   accentColor: string;
@@ -62,71 +82,58 @@ export const BrandingProvider: React.FC<BrandingProviderProps> = ({ children }) 
 
   const loadBranding = useCallback(async () => {
     try {
-      let brandingData: BrandingConfig | null = null;
+      // Site branding (the system org's) is the base for everyone
+      let brandingData: BrandingConfig = defaultBranding;
+      try {
+        const data = await getPublicBranding();
+        // Public API returns org_name (organization.name) and company_name (settings.branding.company_name)
+        brandingData = {
+          companyName: data.org_name || data.company_name || '',
+          shortName: data.short_name || '',
+          logoUrl: data.logo_url || null,
+          faviconUrl: data.favicon_url || null,
+          primaryColor: data.primary_color || defaultBranding.primaryColor,
+          secondaryColor: data.secondary_color || defaultBranding.secondaryColor,
+          accentColor: data.accent_color || defaultBranding.accentColor,
+          tagline: data.tagline || undefined,
+          heroGradientStart: data.hero_gradient_start || defaultBranding.heroGradientStart,
+          heroGradientEnd: data.hero_gradient_end || defaultBranding.heroGradientEnd,
+          headerBackground: data.header_background || defaultBranding.headerBackground,
+          headerText: data.header_text || defaultBranding.headerText,
+          sectionBackground: data.section_background || defaultBranding.sectionBackground
+        };
+      } catch {
+        // Public API unavailable - use defaults
+      }
 
-      // If user is logged in, try to load their organization's branding first
+      // A logged-in user's org overrides each field it has set; the rest stay the site's
       if (userContext?.user?.org_id) {
         try {
           const org = await getOrganization(userContext.user.org_id);
           const orgBranding = org.settings?.branding;
-
-          // Use org.name as primary source for companyName, with fallback to settings.branding.company_name
-          const companyName = org.name || orgBranding?.company_name || '';
-
-          if (companyName || orgBranding?.short_name || orgBranding?.logo_url) {
-            // Org has custom branding configured
-            brandingData = {
-              companyName,
-              shortName: orgBranding?.short_name || '',
-              logoUrl: orgBranding?.logo_url || null,
-              primaryColor: orgBranding?.primary_color || defaultBranding.primaryColor,
-              secondaryColor: orgBranding?.secondary_color || defaultBranding.secondaryColor,
-              accentColor: orgBranding?.accent_color || defaultBranding.accentColor,
-              tagline: orgBranding?.tagline || undefined,
-              heroGradientStart: orgBranding?.hero_gradient_start || defaultBranding.heroGradientStart,
-              heroGradientEnd: orgBranding?.hero_gradient_end || defaultBranding.heroGradientEnd,
-              headerBackground: orgBranding?.header_background || defaultBranding.headerBackground,
-              headerText: orgBranding?.header_text || defaultBranding.headerText,
-              sectionBackground: orgBranding?.section_background || defaultBranding.sectionBackground
-            };
-          }
-        } catch {
-          // Fall back to public API
-        }
-      }
-
-      // If no org branding, load from public API (system org branding for public pages)
-      if (!brandingData) {
-        try {
-          const data = await getPublicBranding();
-          // Public API returns org_name (organization.name) and company_name (settings.branding.company_name)
-          // Prefer org_name as the source of truth
+          const site = brandingData;
           brandingData = {
-            companyName: data.org_name || data.company_name || '',
-            shortName: data.short_name || '',
-            logoUrl: data.logo_url || null,
-            primaryColor: data.primary_color || defaultBranding.primaryColor,
-            secondaryColor: data.secondary_color || defaultBranding.secondaryColor,
-            accentColor: data.accent_color || defaultBranding.accentColor,
-            tagline: data.tagline || undefined,
-            heroGradientStart: data.hero_gradient_start || defaultBranding.heroGradientStart,
-            heroGradientEnd: data.hero_gradient_end || defaultBranding.heroGradientEnd,
-            headerBackground: data.header_background || defaultBranding.headerBackground,
-            headerText: data.header_text || defaultBranding.headerText,
-            sectionBackground: data.section_background || defaultBranding.sectionBackground
+            companyName: org.name || orgBranding?.company_name || site.companyName,
+            shortName: orgBranding?.short_name || site.shortName,
+            logoUrl: orgBranding?.logo_url || site.logoUrl,
+            faviconUrl: orgBranding?.favicon_url || site.faviconUrl,
+            primaryColor: orgBranding?.primary_color || site.primaryColor,
+            secondaryColor: orgBranding?.secondary_color || site.secondaryColor,
+            accentColor: orgBranding?.accent_color || site.accentColor,
+            tagline: orgBranding?.tagline || site.tagline,
+            heroGradientStart: orgBranding?.hero_gradient_start || site.heroGradientStart,
+            heroGradientEnd: orgBranding?.hero_gradient_end || site.heroGradientEnd,
+            headerBackground: orgBranding?.header_background || site.headerBackground,
+            headerText: orgBranding?.header_text || site.headerText,
+            sectionBackground: orgBranding?.section_background || site.sectionBackground
           };
         } catch {
-          // Public API unavailable - use defaults
+          // Org unavailable - keep the site's branding
         }
       }
 
-      if (brandingData) {
-        setBranding(brandingData);
-        injectCSSVariables(brandingData);
-      } else {
-        setBranding(defaultBranding);
-        injectCSSVariables(defaultBranding);
-      }
+      setBranding(brandingData);
+      injectCSSVariables(brandingData);
     } finally {
       setIsLoading(false);
     }
@@ -151,6 +158,10 @@ export const BrandingProvider: React.FC<BrandingProviderProps> = ({ children }) 
     // - If unauthenticated: load based on domain (public API)
     loadBranding();
   }, [apiStatus, loadBranding]);
+
+  useEffect(() => {
+    applyFavicon(branding.faviconUrl);
+  }, [branding.faviconUrl]);
 
   return (
     <BrandingContext.Provider value={{ branding, isLoading, refreshBranding }}>

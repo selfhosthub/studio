@@ -289,6 +289,18 @@ class ResourceService:
         if modified:
             await self.instance_repository.update(instance)
 
+    async def set_public(self, resource_id: uuid.UUID, is_public: bool) -> OrgFile:
+        """Mark a file public (served without login) or private."""
+        resource = await self.resource_repository.get_by_id(resource_id)
+        if not resource:
+            raise EntityNotFoundError(
+                entity_type="OrgFile",
+                entity_id=resource_id,
+                code="Resource not found",
+            )
+        resource.is_public = is_public
+        return await self.resource_repository.update(resource)
+
     async def select_resource(self, resource_id: uuid.UUID) -> OrgFile:
         """Mark a variant as the selected one for its (job, iteration_index) slot.
 

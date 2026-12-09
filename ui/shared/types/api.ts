@@ -464,6 +464,8 @@ export interface OrgFile {
   has_thumbnail: boolean;
   display_order: number;
   is_selected: boolean; // keep-variants: the chosen variant for its (job_execution_id, iteration_index) slot; only selected variants flow downstream
+  is_public?: boolean; // served without login at public_url; super admin only
+  public_url?: string | null;
   download_url: string; // GET /resources/{id}/download
   preview_url: string | null; // GET /resources/{id}/preview
   created_at: string; // ISO 8601

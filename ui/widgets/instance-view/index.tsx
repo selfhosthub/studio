@@ -16,7 +16,7 @@ export const InstanceSimpleView = (props: React.ComponentProps<typeof InstanceSi
 
 // Supporting components
 export { default as MediaViewerModal } from './MediaViewerModal';
-export { default as ResourceCard, type CardSize } from './ResourceCard';
+export { default as ResourceCard, lockTitle, type CardSize } from './ResourceCard';
 export { default as SortableResourceCard, SortableResourceCard as SortableResourceCardNamed } from './SortableResourceCard';
 
 // Step config

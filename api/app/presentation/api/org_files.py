@@ -59,8 +59,10 @@ from app.presentation.api.dependencies import (
     get_db_session_rls,
     get_instance_service,
     require_admin,
+    require_super_admin,
     validate_organization_access,
 )
+from app.presentation.api.branding_assets import check_svg
 from app.presentation.api.instances import require_run_control
 
 # Empty API_BASE_URL produces relative URLs - works behind a reverse proxy
@@ -164,6 +166,9 @@ async def list_organization_files(
     source: Annotated[
         Optional[ResourceSource], Query(description="Filter by source")
     ] = None,
+    is_public: Annotated[
+        Optional[bool], Query(description="Only public, or only private, files")
+    ] = None,
     sort_by: Annotated[OrgFileSort, Query(description="Sort field")] = OrgFileSort.DATE,
     sort_dir: Annotated[
         Literal["asc", "desc"], Query(description="Sort direction")
@@ -185,6 +190,7 @@ async def list_organization_files(
         search=search.strip() if search else None,
         kind=file_type,
         source=source,
+        is_public=is_public,
         sort=sort_by,
         descending=sort_dir == "desc",
     )
@@ -386,6 +392,34 @@ async def select_file(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=safe_error_message(e),
         )
+
+
+class FileVisibilityRequest(BaseModel):
+    """Make a file public (served without login) or private."""
+
+    is_public: bool
+
+
+@router.patch("/files/{file_id}/public", response_model=OrgFileResponse)
+async def set_file_public(
+    body: FileVisibilityRequest,
+    file_id: UUID = PathParam(..., description="Resource (OrgFile) ID"),
+    user: CurrentUser = Depends(require_super_admin),
+    service: OrgFileService = Depends(get_org_file_service),
+):
+    """Super admin only: make one of the system org's images or videos public, or private again."""
+    resource = await _require_same_org_resource(service, file_id, user)
+    if body.is_public:
+        if not resource.mime_type.startswith(("image/", "video/")):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Only images and videos can be made public",
+            )
+        if resource.mime_type == "image/svg+xml" or resource.file_extension.lower() == ".svg":
+            file_path, _ = await service.get_resource_file_path(file_id, resource.organization_id)
+            check_svg(file_path.read_bytes())
+    updated = await service.set_public(file_id, body.is_public)
+    return OrgFileResponse.from_domain(updated, _API_BASE_URL)
 
 
 class FileRunUsageResponse(BaseModel):

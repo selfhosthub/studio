@@ -42,9 +42,11 @@ class OrgFileResponse(BaseModel):
 
     display_order: int = 0
     is_selected: bool = True
+    is_public: bool = False
 
     download_url: str
     preview_url: Optional[str] = None
+    public_url: Optional[str] = None
 
     created_at: datetime
     updated_at: datetime
@@ -79,7 +81,11 @@ class OrgFileResponse(BaseModel):
             has_thumbnail=resource.has_thumbnail,
             display_order=resource.display_order,
             is_selected=resource.is_selected,
+            is_public=resource.is_public,
             download_url=download_url,
+            public_url=(
+                f"/api/v1/public/media/{resource.id}" if resource.is_public else None
+            ),
             preview_url=preview_url,
             created_at=resource.created_at or datetime.now(UTC),
             updated_at=resource.updated_at or datetime.now(UTC),

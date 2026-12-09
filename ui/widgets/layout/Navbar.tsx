@@ -3,11 +3,10 @@
 'use client';
 
 import Link from 'next/link';
-import Image from 'next/image';
 import { useState, useEffect } from 'react';
 import { useUser } from '@/entities/user';
 import { useBranding } from '@/entities/organization';
-import { UserAvatar } from '@/shared/ui';
+import { UserAvatar, BrandLogo } from '@/shared/ui';
 import { Menu, HelpCircle } from 'lucide-react';
 import NavPageLinks from './NavPageLinks';
 import DarkModeToggle from "./DarkModeToggle";
@@ -79,13 +78,10 @@ const Navbar = ({ onMobileMenuToggle }: NavbarProps) => {
           <div className="flex items-center">
             {branding.logoUrl ? (
               <Link href="/" className="flex items-center">
-                <Image
+                <BrandLogo
                   src={branding.logoUrl}
                   alt={branding.companyName || 'Logo'}
-                  width={120}
-                  height={40}
                   className="h-8 md:h-10 w-auto"
-                  priority
                 />
               </Link>
             ) : logoText ? (

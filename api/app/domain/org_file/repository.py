@@ -44,6 +44,7 @@ class OrgFileQuery:
     search: Optional[str] = None
     kind: Optional[OrgFileKind] = None
     source: Optional[ResourceSource] = None
+    is_public: Optional[bool] = None
     sort: OrgFileSort = OrgFileSort.DATE
     descending: bool = True
 

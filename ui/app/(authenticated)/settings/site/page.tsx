@@ -2,6 +2,7 @@
 
 'use client';
 
+import { useState } from 'react';
 import { MarkdownEditor } from '@/shared/ui/MarkdownEditor';
 import { MediaPicker } from '@/features/files';
 import { useSiteSettings } from './hooks/useSiteSettings';
@@ -10,34 +11,38 @@ import { SiteSectionNav } from './components/SiteSectionNav';
 import { PagesTab } from './components/PagesTab';
 import { MARKDOWN_EXTRAS_HELP, heroLinkOptions } from './pages';
 import type { PageVisibility } from './types';
+import { FEATURE_ICONS, FEATURE_ICON_MAP } from '@/entities/site-content';
+import { ChevronRight } from 'lucide-react';
+
+const UNTITLED_FEATURE = 'Untitled';
 
 const DEFAULT_LINK = 'default';
 
-const AVAILABLE_ICONS = [
-  { value: 'workflow', label: 'Workflow' },
-  { value: 'brain', label: 'Brain / AI' },
-  { value: 'image', label: 'Image' },
-  { value: 'video', label: 'Video' },
-  { value: 'music', label: 'Music' },
-  { value: 'mic', label: 'Microphone' },
-  { value: 'bot', label: 'Bot' },
-  { value: 'sparkles', label: 'Sparkles' },
-  { value: 'zap', label: 'Zap' },
-  { value: 'settings', label: 'Settings' },
-  { value: 'shield', label: 'Shield' },
-  { value: 'globe', label: 'Globe' },
-  { value: 'layers', label: 'Layers' },
-  { value: 'git-branch', label: 'Git Branch' },
-  { value: 'database', label: 'Database' },
-  { value: 'cloud', label: 'Cloud' },
-  { value: 'lock', label: 'Lock' },
-  { value: 'monitor', label: 'Monitor' },
-  { value: 'cpu', label: 'CPU' },
-  { value: 'plug', label: 'Plug' },
-];
+function IconPreview({ name }: { name?: string | null }) {
+  const Icon = name ? FEATURE_ICON_MAP[name] : undefined;
+  return Icon ? <Icon size={20} className="text-info" aria-label={name ?? undefined} /> : null;
+}
 
 export default function SiteSettingsPage() {
   const s = useSiteSettings();
+  const [openFeatures, setOpenFeatures] = useState<Set<string>>(() => new Set());
+
+  const toggleFeature = (id: string) => {
+    setOpenFeatures((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const addFeature = () => {
+    const id = s.addFeature();
+    setOpenFeatures((prev) => new Set(prev).add(id));
+  };
 
   if (s.accessLoading || s.isLoading) {
     return (
@@ -262,10 +267,10 @@ export default function SiteSettingsPage() {
                 <div>
                   <h3 className="section-title">Home Page Feature Blocks</h3>
                   <p className="mt-1 text-sm text-muted">
-                    Manage feature blocks displayed on the home page. Use the arrows to reorder.
+                    Manage feature blocks displayed on the home page. Click a block to open it; use the arrows to reorder.
                   </p>
                 </div>
-                <button onClick={s.addFeature} className="btn-primary">
+                <button onClick={addFeature} className="btn-primary">
                   Add Feature
                 </button>
               </div>
@@ -278,11 +283,26 @@ export default function SiteSettingsPage() {
                 <div className="space-y-4">
                   {s.features.map((feature, index) => (
                     <div key={feature.id} className="card-section">
-                      <div className="flex justify-between items-start mb-4">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium text-secondary">
-                            Feature #{index + 1}
-                          </span>
+                      <div className={`flex justify-between items-start gap-4 ${openFeatures.has(feature.id) ? 'mb-4' : ''}`}>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => toggleFeature(feature.id)}
+                            aria-expanded={openFeatures.has(feature.id)}
+                            aria-controls={`feature-body-${feature.id}`}
+                            className="flex items-center gap-2 min-w-0 text-left"
+                          >
+                            <ChevronRight
+                              size={16}
+                              className={`shrink-0 text-secondary transition-transform ${openFeatures.has(feature.id) ? 'rotate-90' : ''}`}
+                            />
+                            <IconPreview name={feature.icon} />
+                            <span className="text-sm font-medium text-secondary shrink-0">
+                              Feature #{index + 1}
+                            </span>
+                            <span className="text-sm text-primary truncate">{feature.title || UNTITLED_FEATURE}</span>
+                            {feature.visible === false && <span className="text-xs text-muted shrink-0">(hidden)</span>}
+                          </button>
                           <div className="flex gap-1">
                             <button
                               type="button"
@@ -312,6 +332,8 @@ export default function SiteSettingsPage() {
                           Remove
                         </button>
                       </div>
+                      {openFeatures.has(feature.id) && (
+                      <div id={`feature-body-${feature.id}`}>
                       {/* Visible toggle */}
                       <div className="flex items-center justify-between mb-4 pb-4 border-b border-primary">
                         <div className="flex items-center gap-2">
@@ -342,17 +364,25 @@ export default function SiteSettingsPage() {
                         </div>
                         <div>
                           <label htmlFor={`feature-icon-${index}`} className="form-label">Icon</label>
-                          <select
-                            id={`feature-icon-${index}`}
-                            value={feature.icon || ''}
-                            onChange={(e) => s.updateFeature(index, 'icon', e.target.value || null)}
-                            className="form-select w-full"
-                          >
-                            <option value="">No icon</option>
-                            {AVAILABLE_ICONS.map(({ value, label }) => (
-                              <option key={value} value={value}>{label}</option>
-                            ))}
-                          </select>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="flex items-center justify-center w-10 h-10 shrink-0 rounded-md border border-primary bg-card"
+                              data-testid={`feature-icon-preview-${index}`}
+                            >
+                              <IconPreview name={feature.icon} />
+                            </span>
+                            <select
+                              id={`feature-icon-${index}`}
+                              value={feature.icon || ''}
+                              onChange={(e) => s.updateFeature(index, 'icon', e.target.value || null)}
+                              className="form-select w-full"
+                            >
+                              <option value="">No icon</option>
+                              {FEATURE_ICONS.map(({ value, label }) => (
+                                <option key={value} value={value}>{label}</option>
+                              ))}
+                            </select>
+                          </div>
                           <p className="form-helper mt-1">Shown when no thumbnail is set</p>
                         </div>
                         <div className="md:col-span-2">
@@ -420,6 +450,8 @@ export default function SiteSettingsPage() {
                           />
                         </div>
                       </div>
+                      </div>
+                      )}
                     </div>
                   ))}
                 </div>

@@ -104,7 +104,6 @@ studio/
 ├── ui/               # Next.js frontend
 ├── workers/          # Job workers (Python 3.12)
 ├── contracts-data/   # Launch manifest (read by studio-console)
-├── deploy/           # .env.example template + nginx config
 ├── docs/             # Operator and infrastructure docs
 ├── docker-compose.yml             # Production services
 ├── workers/docker-compose.gpu.yml # GPU worker override

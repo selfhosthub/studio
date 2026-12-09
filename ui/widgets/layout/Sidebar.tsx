@@ -272,18 +272,15 @@ const Sidebar = ({
             />
           )}
 
-          {/* Files (user/admin) */}
-          {user?.role !== "super_admin" && (
-            <NavItem
-              href="/files"
-              icon={<FileImage size={20} />}
-              label="Files"
-              isActive={pathname === "/files"}
-              isCollapsed={isCollapsed}
-              isDarkMode={isDarkMode}
-              prefetch={false}
-            />
-          )}
+          <NavItem
+            href="/files"
+            icon={<FileImage size={20} />}
+            label="Files"
+            isActive={pathname === "/files"}
+            isCollapsed={isCollapsed}
+            isDarkMode={isDarkMode}
+            prefetch={false}
+          />
 
           {/* Providers (all - super_admin lands on marketplace) */}
           <NavItem

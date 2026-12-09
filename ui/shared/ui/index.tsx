@@ -172,6 +172,7 @@ export { ConfirmDialog, ConfirmProvider, useConfirm, usePromptText } from './Con
 export type { ConfirmDialogProps, ConfirmFn, ConfirmOptions, ConfirmVariant, PromptTextFn, PromptTextOptions } from './ConfirmDialog';
 
 export { UserAvatar } from './UserAvatar';
+export { BrandLogo } from './BrandLogo';
 
 export { ErrorBoundary } from './ErrorBoundary';
 

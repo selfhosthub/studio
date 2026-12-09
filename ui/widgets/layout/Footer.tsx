@@ -4,10 +4,10 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { useBranding } from '@/entities/organization';
 import { usePageVisibility } from '@/entities/page-visibility';
 import { getPublicPlans } from '@/shared/api';
+import { BrandLogo } from '@/shared/ui';
 interface FooterProps {
   className?: string;
 }
@@ -46,11 +46,9 @@ const Footer = ({ className = '' }: FooterProps) => {
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-3">
                 {branding.logoUrl ? (
-                  <Image
+                  <BrandLogo
                     src={branding.logoUrl}
                     alt={branding.companyName || 'Logo'}
-                    width={80}
-                    height={28}
                     className="h-7 w-auto"
                   />
                 ) : branding.companyName ? (
@@ -112,11 +110,9 @@ const Footer = ({ className = '' }: FooterProps) => {
             <div className="grid grid-cols-4 gap-8">
               <div>
                 {branding.logoUrl ? (
-                  <Image
+                  <BrandLogo
                     src={branding.logoUrl}
                     alt={branding.companyName || 'Logo'}
-                    width={120}
-                    height={40}
                     className="h-10 w-auto mb-4"
                   />
                 ) : branding.companyName ? (

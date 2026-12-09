@@ -12,7 +12,7 @@ import { CardSize } from '@/entities/organization';
 import {
   Search, Filter, ArrowUpDown, ArrowUp, ArrowDown,
   LayoutGrid, List, Download, FileText, Image, Video, Music, File,
-  Sparkles, CloudDownload, Upload, Check, X, Eye, Trash2, AlertTriangle, Square, CheckSquare,
+  Sparkles, CloudDownload, Upload, Check, X, Eye, Trash2, AlertTriangle, Square, CheckSquare, Lock, LockOpen,
   Grid3X3, Plus
 } from 'lucide-react';
 import {
@@ -27,6 +27,7 @@ import {
 import { PAGE_SIZE_OPTIONS } from '@/shared/lib/pagination';
 import { formatFileSize, formatDuration } from '@/shared/lib/format-utils';
 import { useFileManager } from './hooks/useFileManager';
+import { lockTitle } from '@/widgets/instance-view';
 import { useFileFiltering, SortField } from './hooks/useFileFiltering';
 import { useFileSelection } from './hooks/useFileSelection';
 import {
@@ -160,6 +161,7 @@ export default function FilesPage() {
   const fm = useFileManager(filtering.query);
   const files = fm.files ?? [];
   const canDelete = fm.user?.role === 'admin' || fm.user?.role === 'super_admin';
+  const isSuperAdmin = fm.user?.role === 'super_admin';
   const selection = useFileSelection(
     files,
     {
@@ -169,6 +171,7 @@ export default function FilesPage() {
       page: fm.page,
     },
     fm.refetch,
+    fm.siteAsset,
   );
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -188,7 +191,6 @@ export default function FilesPage() {
 
   // Wait for redirect or loading
   if (fm.authStatus === 'unauthenticated' ||
-      (fm.authStatus === 'authenticated' && fm.user?.role === 'super_admin') ||
       fm.authStatus === 'loading' || fm.isLoading) {
     return (
       <>
@@ -385,19 +387,34 @@ export default function FilesPage() {
     {
       key: 'actions',
       header: '',
-      headerClassName: 'w-16',
+      headerClassName: isSuperAdmin ? 'w-24' : 'w-16',
       render: (resource) => (
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            fm.handleDownload(resource.id, getDisplayFilename(resource));
-          }}
-          disabled={resource.status !== 'available'}
-          className="p-1.5 link rounded disabled:opacity-50 disabled:cursor-not-allowed"
-          title="Download"
-        >
-          <Download className="w-4 h-4" />
-        </button>
+        <div className="flex items-center justify-end gap-1">
+          {isSuperAdmin && /^(image|video)\//.test(resource.mime_type) && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                fm.handleTogglePublic(resource);
+              }}
+              className={`p-1.5 rounded text-white hover:opacity-80 ${resource.is_public ? 'bg-[var(--theme-success)]' : 'bg-[var(--theme-warning)]'}`}
+              title={lockTitle(resource.is_public, fm.siteAsset(resource))}
+              aria-label={resource.is_public ? 'Make private' : 'Make public'}
+            >
+              {resource.is_public ? <LockOpen className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+            </button>
+          )}
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              fm.handleDownload(resource.id, getDisplayFilename(resource));
+            }}
+            disabled={resource.status !== 'available'}
+            className="p-1.5 link rounded disabled:opacity-50 disabled:cursor-not-allowed"
+            title="Download"
+          >
+            <Download className="w-4 h-4" />
+          </button>
+        </div>
       ),
     },
   ];
@@ -725,6 +742,8 @@ export default function FilesPage() {
                       showMetadata={true}
                       size={fm.orgSettings.resourceCardSize}
                       showThumbnails={fm.orgSettings.showThumbnails}
+                      onTogglePublic={isSuperAdmin ? fm.handleTogglePublic : undefined}
+                      siteAsset={fm.siteAsset(file)}
                     />
                   </div>
                 ))}

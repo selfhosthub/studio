@@ -2,11 +2,13 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useUser } from '@/entities/user';
 import { useBranding } from '@/entities/organization';
-import { getOrganization, updateOrganization, publicApiRequest } from '@/shared/api';
+import { getFile, getOrganization, updateOrganization, uploadFiles, setFilePublic, publicApiRequest } from '@/shared/api';
+import { BAR_LOGO_HEIGHT, HOME_LOGO_MAX } from './logoSizes';
+import { resolveUploadUrl } from '@/shared/lib/config';
 import { TIMEOUTS } from '@/shared/lib/constants';
 import { Palette, Image as ImageIcon, Sparkles, Globe } from 'lucide-react';
 import type { CSSProperties } from 'react';
@@ -31,6 +33,24 @@ interface BrandingSettingsFormProps {
   readOnly?: boolean;  // If true, show form in read-only mode (for super-admin viewing other orgs)
 }
 
+
+const UPLOADED_FILE = 'Uploaded file';
+const LOADING_NAME = 'Loading...';
+const FILES_MEDIA = /\/api\/v1\/public\/media\/([0-9a-f-]{36})$/i;
+
+/** The Files id a branding URL points at, or null for an outside link. */
+function filesMediaId(url: string): string | null {
+  return FILES_MEDIA.exec(url)?.[1] ?? null;
+}
+
+const barStyle = (background: string): CSSProperties => ({ backgroundColor: background });
+const textStyle = (color: string): CSSProperties => ({ color });
+const heightStyle = (height: number): CSSProperties => ({ height });
+const heroStyle = (logoHeight: number, start: string, end: string): CSSProperties => ({
+  height: Math.max(0, logoHeight - BAR_LOGO_HEIGHT) + 64,
+  background: `linear-gradient(135deg, ${start} 0%, ${end} 100%)`,
+});
+
 export default function BrandingSettingsForm({
   orgId: propOrgId,
   showCustomDomain = false,
@@ -47,6 +67,10 @@ export default function BrandingSettingsForm({
   const [errorMessage, setErrorMessage] = useState('');
   const [targetOrgId, setTargetOrgId] = useState<string | null>(propOrgId || null);
   const [organization, setOrganization] = useState<any>(null);
+  const [uploading, setUploading] = useState<'logo' | 'favicon' | null>(null);
+  const logoInput = useRef<HTMLInputElement>(null);
+  const isSite = organization?.slug === 'system';
+  const faviconInput = useRef<HTMLInputElement>(null);
 
   const [formData, setFormData] = useState({
     // Note: companyName, shortName, and tagline are now managed on Organization Details page
@@ -55,6 +79,8 @@ export default function BrandingSettingsForm({
     secondaryColor: '#10B981',
     accentColor: '#F59E0B',
     logoUrl: '',
+    faviconUrl: '',
+    homeLogoHeight: BAR_LOGO_HEIGHT,
     heroGradientStart: '#2563EB',
     heroGradientEnd: '#4F46E5',
     headerBackground: '#FFFFFF',
@@ -110,6 +136,8 @@ export default function BrandingSettingsForm({
             secondaryColor: orgBranding.secondary_color || '#10B981',
             accentColor: orgBranding.accent_color || '#F59E0B',
             logoUrl: orgBranding.logo_url || '',
+            faviconUrl: orgBranding.favicon_url || '',
+            homeLogoHeight: Number(orgBranding.home_logo_height) || BAR_LOGO_HEIGHT,
             heroGradientStart: orgBranding.hero_gradient_start || '#2563EB',
             heroGradientEnd: orgBranding.hero_gradient_end || '#4F46E5',
             headerBackground: orgBranding.header_background || '#FFFFFF',
@@ -125,6 +153,8 @@ export default function BrandingSettingsForm({
             secondaryColor: branding.secondaryColor,
             accentColor: branding.accentColor,
             logoUrl: branding.logoUrl || '',
+            faviconUrl: branding.faviconUrl || '',
+            homeLogoHeight: BAR_LOGO_HEIGHT,
             heroGradientStart: branding.heroGradientStart || '#2563EB',
             heroGradientEnd: branding.heroGradientEnd || '#4F46E5',
             headerBackground: branding.headerBackground || '#FFFFFF',
@@ -148,6 +178,39 @@ export default function BrandingSettingsForm({
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
     setSaveStatus('idle');
+  };
+
+  // Names of the Files entries the logo and favicon point at, keyed by file id.
+  const [fileNames, setFileNames] = useState<Record<string, string>>({});
+  const logoFileId = filesMediaId(formData.logoUrl);
+  const faviconFileId = filesMediaId(formData.faviconUrl);
+
+  useEffect(() => {
+    for (const id of [logoFileId, faviconFileId]) {
+      if (!id || fileNames[id]) continue;
+      getFile(id)
+        .then((file) => setFileNames((prev) => ({ ...prev, [id]: file.display_name || file.filename || UPLOADED_FILE })))
+        .catch(() => setFileNames((prev) => ({ ...prev, [id]: UPLOADED_FILE })));
+    }
+  }, [logoFileId, faviconFileId, fileNames]);
+
+  const handleUpload = async (kind: 'logo' | 'favicon', file: File | undefined) => {
+    if (!file) return;
+    setUploading(kind);
+    setErrorMessage('');
+    try {
+      const [uploaded] = await uploadFiles(file);
+      const { public_url: url } = await setFilePublic(uploaded.id, true);
+      if (!url) throw new Error('Only images can be used as a logo or favicon');
+      setFileNames((prev) => ({ ...prev, [uploaded.id]: uploaded.display_name || file.name }));
+      setFormData(prev => ({ ...prev, [kind === 'logo' ? 'logoUrl' : 'faviconUrl']: url }));
+      setSaveStatus('idle');
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Upload failed');
+      setSaveStatus('error');
+    } finally {
+      setUploading(null);
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -175,6 +238,8 @@ export default function BrandingSettingsForm({
           secondary_color: formData.secondaryColor,
           accent_color: formData.accentColor,
           logo_url: formData.logoUrl || null,
+          favicon_url: formData.faviconUrl || null,
+          ...(isSite && { home_logo_height: formData.homeLogoHeight > BAR_LOGO_HEIGHT ? formData.homeLogoHeight : null }),
           hero_gradient_start: formData.heroGradientStart,
           hero_gradient_end: formData.heroGradientEnd,
           header_background: formData.headerBackground,
@@ -215,6 +280,8 @@ export default function BrandingSettingsForm({
       secondaryColor: '#10B981',
       accentColor: '#F59E0B',
       logoUrl: '',
+      faviconUrl: '',
+      homeLogoHeight: BAR_LOGO_HEIGHT,
       heroGradientStart: '#2563EB',
       heroGradientEnd: '#4F46E5',
       headerBackground: '#FFFFFF',
@@ -532,9 +599,9 @@ export default function BrandingSettingsForm({
                   {formData.logoUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element -- dynamic logo URL
                     <img
-                      src={formData.logoUrl}
+                      src={resolveUploadUrl(formData.logoUrl)}
                       alt="Logo"
-                      className="w-8 h-8 rounded object-contain"
+                      className="h-10 w-auto max-w-[240px] object-contain"
                     />
                   ) : formData.shortName ? (
                     <span className="font-bold text-lg" style={{ color: formData.headerText }}>
@@ -653,29 +720,123 @@ export default function BrandingSettingsForm({
           </h2>
         </div>
 
-        <div>
-          <label htmlFor="logoUrl" className="block text-sm font-medium text-secondary mb-2">
-            Logo URL (optional)
-          </label>
-          <input
-            type="text"
-            id="logoUrl"
-            name="logoUrl"
-            value={formData.logoUrl}
-            onChange={handleChange}
-            disabled={readOnly}
-            className="w-full px-4 py-2 rounded-md border border-primary bg-card text-primary focus:border-info focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
-            placeholder="/uploads/logo.png"
-          />
-          <p className="text-sm text-secondary mt-1">
-            URL to your logo image. Leave empty to use company name as text logo.
-          </p>
-          <div className="mt-4 p-4 bg-info-subtle border border-info rounded-lg">
-            <p className="text-sm text-info flex items-center">
-              <Sparkles className="w-4 h-4 mr-2" />
-              File upload coming soon! For now, upload your logo to /public/uploads/ and enter the path here.
-            </p>
-          </div>
+        <div className="space-y-6">
+          {([
+            { kind: 'logo', field: 'logoUrl', label: 'Logo', input: logoInput, hint: 'SVG or image, any shape. Saved to Files as public. Fits the 40 px bar; the home page can show it larger.' },
+            { kind: 'favicon', field: 'faviconUrl', label: 'Favicon', input: faviconInput, hint: 'SVG or image, square. Saved to Files as public. The icon in the browser tab.' },
+          ] as const).map(({ kind, field, label, input, hint }) => {
+            const fileId = filesMediaId(formData[field]);
+            return (
+            <div key={kind}>
+              <span className="block text-sm font-medium text-secondary mb-2">{label}</span>
+              <div className="flex items-center gap-4">
+                {formData[field] ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- served from the API origin
+                  <img
+                    src={resolveUploadUrl(formData[field])}
+                    alt={`${label} preview`}
+                    className={kind === 'logo' ? 'h-10 w-auto' : 'h-8 w-8 object-contain'}
+                  />
+                ) : (
+                  <span className="text-sm text-muted">None</span>
+                )}
+                <input
+                  ref={input}
+                  type="file"
+                  accept=".svg,.png,.jpg,.jpeg,.webp,.gif,.ico"
+                  className="hidden"
+                  data-testid={`${kind}-file`}
+                  onChange={(e) => {
+                    handleUpload(kind, e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+                {fileId && (
+                  <span className="text-sm text-primary truncate max-w-[200px]" title="In Files, public">
+                    {fileNames[fileId] ?? LOADING_NAME}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => input.current?.click()}
+                  disabled={readOnly || uploading !== null}
+                  className="btn btn-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {uploading === kind ? 'Uploading...' : `Upload ${label.toLowerCase()}`}
+                </button>
+                {formData[field] && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormData(prev => ({ ...prev, [field]: '' }));
+                      setSaveStatus('idle');
+                    }}
+                    disabled={readOnly}
+                    className="btn-cancel text-sm disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+              <p className="text-sm text-secondary mt-1">{hint} Save to apply.</p>
+              <label htmlFor={field} className="block text-xs text-muted mt-3 mb-1">
+                Or a link to an image elsewhere
+              </label>
+              <input
+                type="text"
+                id={field}
+                name={field}
+                value={fileId ? '' : formData[field]}
+                onChange={handleChange}
+                disabled={readOnly}
+                className="w-full px-4 py-2 rounded-md border border-primary bg-card text-primary focus:border-info focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
+                placeholder="https://example.com/logo.png"
+              />
+            </div>
+            );
+          })}
+          {isSite && (
+            <div>
+              <label htmlFor="homeLogoHeight" className="block text-sm font-medium text-secondary mb-2">
+                Home page logo height: {formData.homeLogoHeight > BAR_LOGO_HEIGHT ? `${formData.homeLogoHeight} px` : 'fits the bar'}
+              </label>
+              <input
+                type="range"
+                id="homeLogoHeight"
+                min={BAR_LOGO_HEIGHT}
+                max={HOME_LOGO_MAX}
+                step={4}
+                value={formData.homeLogoHeight}
+                onChange={(e) => {
+                  setFormData(prev => ({ ...prev, homeLogoHeight: Number(e.target.value) }));
+                  setSaveStatus('idle');
+                }}
+                disabled={readOnly}
+                className="w-full max-w-md"
+              />
+              <p className="text-sm text-secondary mt-1">
+                Above the bar size, the logo floats over the top of the home page and shrinks to the bar once the page scrolls. Every other page fits it to the bar.
+              </p>
+              {formData.logoUrl && (
+                <div className="mt-3 max-w-2xl rounded-lg border border-primary overflow-hidden" data-testid="home-logo-preview">
+                  <div className="relative">
+                    <div className="h-12 px-4 flex items-center justify-end gap-4" style={barStyle(formData.headerBackground)}>
+                      <span style={textStyle(formData.headerText)}>Features</span>
+                      <span style={textStyle(formData.headerText)}>Pricing</span>
+                    </div>
+                    <div style={heroStyle(formData.homeLogoHeight, formData.heroGradientStart, formData.heroGradientEnd)} />
+                    {/* eslint-disable-next-line @next/next/no-img-element -- served from the API origin */}
+                    <img
+                      src={resolveUploadUrl(formData.logoUrl)}
+                      alt="Home logo"
+                      className="absolute top-1 left-4 w-auto max-w-[480px] object-contain object-left"
+                      style={heightStyle(formData.homeLogoHeight)}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

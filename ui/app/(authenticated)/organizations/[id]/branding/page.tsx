@@ -15,10 +15,7 @@ export default function OrganizationBrandingPage() {
 
   // Check permissions
   const isSuperAdmin = userContext?.user?.role === 'super_admin';
-  const isViewingOtherOrg = isSuperAdmin && userContext?.user?.org_id !== orgId;
   const canView = isSuperAdmin || userContext?.user?.org_id === orgId;
-  // Super-admin viewing another org's branding is read-only
-  const readOnly = isViewingOtherOrg;
 
   useEffect(() => {
     if (!userContext?.user) {
@@ -46,7 +43,7 @@ export default function OrganizationBrandingPage() {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <BrandingSettingsForm orgId={orgId} readOnly={readOnly} />
+      <BrandingSettingsForm orgId={orgId} />
     </div>
   );
 }

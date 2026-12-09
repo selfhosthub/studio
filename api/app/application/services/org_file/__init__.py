@@ -154,6 +154,9 @@ class OrgFileService:
     async def delete_resource(self, resource_id: uuid.UUID) -> None:
         return await self._resource_service.delete_resource(resource_id)
 
+    async def set_public(self, resource_id: uuid.UUID, is_public: bool) -> OrgFile:
+        return await self._resource_service.set_public(resource_id, is_public)
+
     async def select_resource(self, resource_id: uuid.UUID) -> OrgFile:
         return await self._resource_service.select_resource(resource_id)
 

@@ -3,33 +3,10 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import Image from 'next/image';
 import { useState, useSyncExternalStore } from 'react';
-import { useHomeSiteContent } from '@/entities/site-content';
+import { useHomeSiteContent, FEATURE_ICON_MAP } from '@/entities/site-content';
+import { resolveUploadUrl } from '@/shared/lib/config';
 import type { FeatureBlock } from '@/entities/site-content';
-import {
-  Workflow,
-  Brain,
-  Image as ImageIcon,
-  Video,
-  Music,
-  Mic,
-  Bot,
-  Sparkles,
-  Zap,
-  Settings,
-  Shield,
-  Globe,
-  Layers,
-  GitBranch,
-  Database,
-  Cloud,
-  Lock,
-  Monitor,
-  Cpu,
-  Plug,
-} from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
 
 // Dynamically import ReactPlayer to avoid hydration issues
 const ReactPlayer = dynamic(() => import('react-player'), {
@@ -39,32 +16,8 @@ const ReactPlayer = dynamic(() => import('react-player'), {
   ),
 });
 
-// Curated icon map - static imports only, no dynamic lookups
-const ICON_MAP: Record<string, LucideIcon> = {
-  'workflow': Workflow,
-  'brain': Brain,
-  'image': ImageIcon,
-  'video': Video,
-  'music': Music,
-  'mic': Mic,
-  'bot': Bot,
-  'sparkles': Sparkles,
-  'zap': Zap,
-  'settings': Settings,
-  'shield': Shield,
-  'globe': Globe,
-  'layers': Layers,
-  'git-branch': GitBranch,
-  'database': Database,
-  'cloud': Cloud,
-  'lock': Lock,
-  'monitor': Monitor,
-  'cpu': Cpu,
-  'plug': Plug,
-};
-
 function FeatureIcon({ name }: { name: string }) {
-  const IconComponent = ICON_MAP[name];
+  const IconComponent = FEATURE_ICON_MAP[name];
   if (!IconComponent) return null;
 
   return (
@@ -84,7 +37,7 @@ function FeatureCard({ feature }: { feature: FeatureBlock }) {
   const [imageError, setImageError] = useState(false);
 
   const hasThumbnail = feature.thumbnail && !imageError;
-  const hasIcon = !!(feature.icon && ICON_MAP[feature.icon]);
+  const hasIcon = !!(feature.icon && FEATURE_ICON_MAP[feature.icon]);
 
   return (
     <div className="p-6 border border-primary rounded-lg shadow-sm bg-card">
@@ -101,13 +54,13 @@ function FeatureCard({ feature }: { feature: FeatureBlock }) {
         <>
           {feature.media_type === 'image' && (
             <div className="image-container">
-              <Image
-                src={feature.thumbnail}
+              {/* eslint-disable-next-line @next/next/no-img-element -- served from the API origin */}
+              <img
+                src={resolveUploadUrl(feature.thumbnail)}
                 alt={feature.title}
                 width={500}
                 height={300}
                 className="w-full h-auto rounded-md"
-                priority={feature.sort_order === 0}
                 onError={() => setImageError(true)}
               />
             </div>
@@ -115,7 +68,7 @@ function FeatureCard({ feature }: { feature: FeatureBlock }) {
           {feature.media_type === 'video' && (
             <div className="video-container mt-4">
               <ReactPlayer
-                url={feature.thumbnail}
+                url={resolveUploadUrl(feature.thumbnail)}
                 controls
                 width="100%"
                 height="auto"

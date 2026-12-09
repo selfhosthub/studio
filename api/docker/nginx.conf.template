@@ -2,7 +2,7 @@
 # Front-door reverse proxy for the single-image shapes (core/full).
 # api and ui are local processes under the same supervisord; nginx fronts
 # them on one listen port so the browser, SSR, and cloudflared all use a
-# single origin. Same routing as the split-stack template (deploy/nginx),
+# single origin. Same routing as the split-stack template (studio-console nginx/),
 # but upstreams are fixed at localhost since there is exactly one of each.
 # ${SHS_NGINX_PORT} and ${SHS_API_HOSTNAME} are substituted by
 # nginx-start.sh (envsubst) at boot.

@@ -3,7 +3,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Download, FileText, Image, Video, AudioLines, File, Calendar, Eye, Upload, CloudDownload, Sparkles, Check, Trash2, RotateCw, Play } from 'lucide-react';
+import { Download, FileText, Image, Video, AudioLines, File, Calendar, Eye, Upload, CloudDownload, Sparkles, Check, Trash2, RotateCw, Play, Lock, LockOpen } from 'lucide-react';
 import { OrgFile } from '@/shared/types/api';
 import { downloadResource, apiFetchBlob } from '@/shared/api';
 import { formatFileSize, formatDuration, formatStatus } from '@/shared/lib/format-utils';
@@ -26,6 +26,16 @@ interface ResourceCardProps {
   onSelect?: (resourceId: string) => void; // Callback when checkbox toggled
   variantActive?: boolean; // Keep-variants: this is the selected variant flowing downstream
   onUseVariant?: (resourceId: string) => void; // Keep-variants: make this the selected variant
+  onTogglePublic?: (resource: OrgFile) => void; // Super admin: make an image or video public or private
+  siteAsset?: string | null; // 'site logo' or 'site favicon' when branding uses this file
+}
+
+/** Lock tooltip: who can open the file, what a click does, and the branding role it holds. */
+export function lockTitle(isPublic: boolean | undefined, siteAsset?: string | null): string {
+  const base = isPublic
+    ? 'Public: anyone with the link can open it. Click to make private.'
+    : 'Private: only signed-in members of this org can open it. Click to make public.';
+  return siteAsset ? `This is the ${siteAsset}. ${base}` : base;
 }
 
 function getFileIcon(mimeType: string) {
@@ -86,7 +96,7 @@ function getSourceColor(source: string): string {
   }
 }
 
-const ResourceCard = React.memo(function ResourceCard({ resource, onDownload, onDelete, onRegenerate, onView, showMetadata = false, size = 'medium', showThumbnails = true, selectable = false, selected = false, onSelect, variantActive = false, onUseVariant }: ResourceCardProps) {
+const ResourceCard = React.memo(function ResourceCard({ resource, onDownload, onDelete, onRegenerate, onView, showMetadata = false, size = 'medium', showThumbnails = true, selectable = false, selected = false, onSelect, variantActive = false, onUseVariant, onTogglePublic, siteAsset }: ResourceCardProps) {
   const isSmall = size === 'small';
   const isLarge = size === 'large';
   const [thumbnailError, setThumbnailError] = useState(false);
@@ -344,6 +354,23 @@ const ResourceCard = React.memo(function ResourceCard({ resource, onDownload, on
               Selected
             </span>
           </div>
+        )}
+
+        {/* Public or private - bottom right corner */}
+        {onTogglePublic && /^(image|video)\//.test(resource.mime_type) && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onTogglePublic(resource);
+            }}
+            className={`absolute bottom-1.5 right-1.5 ${buttonSize} ${resource.is_public ? 'bg-[var(--theme-success)]' : 'bg-[var(--theme-warning)]'} hover:opacity-80 rounded shadow-md transition-opacity`}
+            title={lockTitle(resource.is_public, siteAsset)}
+            aria-label={resource.is_public ? 'Make private' : 'Make public'}
+          >
+            {resource.is_public
+              ? <LockOpen className={`${buttonIconSize} text-white`} />
+              : <Lock className={`${buttonIconSize} text-white`} />}
+          </button>
         )}
 
         {/* Selection checkbox - bottom left corner */}

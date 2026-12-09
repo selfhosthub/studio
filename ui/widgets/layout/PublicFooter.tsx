@@ -1,9 +1,9 @@
 // ui/widgets/layout/PublicFooter.tsx
 
 import Link from 'next/link';
-import Image from 'next/image';
 import { serverFetch, getPageVisibility } from '@/shared/lib/page-visibility';
 import { API_VERSION } from '@/shared/lib/config';
+import { BrandLogo } from '@/shared/ui/BrandLogo';
 
 async function getBranding() {
   const response = await serverFetch(`${API_VERSION}/public/branding`, {
@@ -54,11 +54,9 @@ export default async function PublicFooter() {
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-3">
                 {logoUrl ? (
-                  <Image
+                  <BrandLogo
                     src={logoUrl}
                     alt={companyName || 'Logo'}
-                    width={80}
-                    height={28}
                     className="h-7 w-auto"
                   />
                 ) : companyName ? (
@@ -113,11 +111,9 @@ export default async function PublicFooter() {
             <div className="grid grid-cols-4 gap-8">
               <div>
                 {logoUrl ? (
-                  <Image
+                  <BrandLogo
                     src={logoUrl}
                     alt={companyName || 'Logo'}
-                    width={120}
-                    height={40}
                     className="h-10 w-auto mb-4"
                   />
                 ) : companyName ? (
