@@ -15,7 +15,7 @@ Workers talk to the API on the `/internal/*` and `/api/v1/internal/*` routes. Th
 
 The default front door never routes worker traffic: nginx returns 404 for `/internal/*` on every hostname except the dedicated API hostname. A worker pointed at the UI hostname does not work by design.
 
-Cloudflare tunnel caveat: worker result upload is a single multipart request, so Cloudflare's 100MB body limit caps tunnel-routed uploads. Audio and images fit; long video renders need direct routing or a shared workspace.
+Cloudflare tunnel: Cloudflare caps a request body at 100 MB. A worker sends an output over 50 MB (`SHS_UPLOAD_IN_PARTS_ABOVE_MB`) in parts, one request per part, so long video renders upload through the tunnel. `SHS_MAX_UPLOAD_SIZE_MB` on the API still caps the whole file.
 
 ## Security model and accepted risk
 
@@ -24,11 +24,16 @@ Worker auth is two-stage: a worker secret authenticates registration, and nothin
 That worker secret is one of two things, and both are accepted at registration:
 
 - **The fleet shared secret** (`SHS_WORKER_SHARED_SECRET`), which every instance generates on first boot. On its own it admits nobody: it files an enrollment request that a super admin approves (see below). A worker inside the deployment also presents the workspace bootstrap token and registers at once.
-- **A per-worker enrollment credential** (`SHS_WORKER_CREDENTIAL`). A super admin mints a single-use join token under Infrastructure -> Workers, scoped to named queues; the worker exchanges it once with `studio-workers enroll --join-token <token>` and keeps the credential it gets back. Both the token and the credential are stored as a SHA-256 hash and shown exactly once.
+- **A per-worker enrollment credential** (`SHS_WORKER_CREDENTIAL`). A super admin mints a single-use join token under Infrastructure -> Workers, scoped to named queues; the worker exchanges it once with `studio-workers enroll --join-token <token>` and keeps the credential it gets back. Both the token and the credential are stored as a SHA-256 hash and shown exactly once. A join token no worker has used is listed there with a Revoke button until it is used or expires.
 
 An enrolled worker's JWT is bounded by its credential's recorded queue scope, and its self-declared `queue_labels` keep only the entries that are not queue names. A credential can narrow the operator's allowed queue set; it can never widen it.
 
 Revoking an enrollment credential deregisters every worker registered with it in the same step, so its token stops working on the next call and it cannot register again.
+
+Infrastructure -> Workers shows how each worker was admitted: **Deployment** for a worker registered with the shared secret and the bootstrap token, or the label of its enrollment credential. The two actions on a worker's row do different things:
+
+- **Revoke access** (enrolled workers only) revokes the credential that worker registered with. The confirm names every other worker on the same credential, because they are cut off with it.
+- **Deregister** removes the row and nothing else. A running worker registers again on its next heartbeat, so use it to clear a worker that is gone. A worker inside the deployment is removed by stopping its service.
 
 ### Approving a worker from outside the deployment
 
@@ -41,7 +46,7 @@ A worker that mounts the deployment's workspace (for example a GPU box sharing i
 Accepted risk, stated plainly. **Enrolling a worker closes the first two for that worker. They stand for every worker registered with the shared secret and the bootstrap token:**
 
 - Any holder of the shared secret who can also read the workspace registers a worker without approval. That worker claims jobs on the allowed queues and receives the credentials and files those jobs name. The secret alone files a request and reaches nothing else.
-- The shared secret is static per instance. There is no rotation mechanism: changing it means editing `.env`, restarting the API, and updating every worker at once.
+- The shared secret is static per instance until you change it. To rotate it, set a new `SHS_WORKER_SHARED_SECRET` in `.env` and restart (core and full: the container; split: recreate the services). The bundled workers read the same `.env` and follow on the restart. An enrolled or approved worker is untouched: it presents its own credential, never the secret. Only a worker still waiting for approval, or one whose credential was revoked or lost, needs the new value to ask again.
 - There is no per-worker revocation for shared-secret holders; you cannot cut off one machine without rotating the secret everywhere. Revoking one enrollment credential cuts off exactly one machine.
 - There is no in-product rate limiting or throttling on the worker endpoints. This applies to both.
 

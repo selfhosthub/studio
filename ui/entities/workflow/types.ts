@@ -98,6 +98,13 @@ export interface FormField {
   step_name: string;         // For grouping in multi-step forms
   step_order: number;        // For ordering fields
   config: FormFieldConfig;
+  /** The service's definition of this parameter; null when it declares none. */
+  parameter_schema?: Record<string, unknown> | null;
+  /** The step's provider and credential, when options are fetched from the provider. */
+  provider_id?: string | null;
+  credential_id?: string | null;
+  /** Step values the fetched options depend on, by parameter key. */
+  context_values?: Record<string, unknown> | null;
 }
 
 export interface Workflow {

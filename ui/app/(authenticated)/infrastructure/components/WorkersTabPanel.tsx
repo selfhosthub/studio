@@ -7,6 +7,7 @@ import type { SystemHealthResponse } from '@/shared/api';
 import { ResourceTable } from '@/shared/ui';
 import { formatDate, formatSecondsAgo } from '@/shared/lib/dateFormatter';
 import { formatStatus } from '@/shared/lib/format-utils';
+import { workerAccess } from '../lib/workerAccess';
 
 // Format memory in MB to human-readable string (GB when >= 1024 MB)
 function formatMemory(mb: number): string {
@@ -37,12 +38,18 @@ function formatMinutes(minutes: number): string {
   return minutes === 1 ? '1 minute' : `${minutes} minutes`;
 }
 
+// Sort key for the Access column: deployment workers first, then by credential label
+function accessSortValue(worker: any): string {
+  return workerAccess(worker) === 'deployment' ? '' : worker.enrollment_label || worker.enrollment_id;
+}
+
 interface WorkersTabPanelProps {
   health: SystemHealthResponse;
   onDeregister: (workerId: string, workerName: string) => void;
+  onRevokeAccess: (workerId: string, workerName: string) => void;
 }
 
-export function WorkersTabPanel({ health, onDeregister }: WorkersTabPanelProps) {
+export function WorkersTabPanel({ health, onDeregister, onRevokeAccess }: WorkersTabPanelProps) {
   return (
     <div className="detail-section detail-section-green">
       <div className="detail-section-header flex justify-between items-center">
@@ -127,6 +134,28 @@ export function WorkersTabPanel({ health, onDeregister }: WorkersTabPanelProps) 
                     </div>
                   )}
                 </>
+              ),
+            },
+            {
+              key: 'access',
+              header: 'Access',
+              headerClassName: 'text-muted',
+              sortValue: accessSortValue,
+              render: (worker: any) => (
+                workerAccess(worker) === 'deployment' ? (
+                  <span className="text-sm text-secondary" title="Runs inside the deployment and registers with its secret">
+                    Deployment
+                  </span>
+                ) : (
+                  <>
+                    <div className="text-sm text-primary">{worker.enrollment_label}</div>
+                    {workerAccess(worker) === 'revoked' ? (
+                      <div className="text-xs text-danger">Access revoked</div>
+                    ) : (
+                      <div className="text-xs text-muted">Own credential</div>
+                    )}
+                  </>
+                )
               ),
             },
             {
@@ -240,14 +269,26 @@ export function WorkersTabPanel({ health, onDeregister }: WorkersTabPanelProps) 
               align: 'center',
               headerClassName: 'text-muted',
               render: (worker: any) => (
+                <div className="flex flex-col items-center gap-1">
+                  {workerAccess(worker) === 'enrolled' && (
+                    <button
+                      type="button"
+                      onClick={() => onRevokeAccess(worker.worker_id, worker.name)}
+                      className="link-danger text-sm"
+                      title="Revoke this worker's credential"
+                    >
+                      Revoke access
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => onDeregister(worker.worker_id, worker.name)}
                     className="link-danger text-sm"
-                    title="Deregister worker"
+                    title="Remove this worker from the list"
                   >
                     Deregister
                   </button>
+                </div>
               ),
             },
           ]}

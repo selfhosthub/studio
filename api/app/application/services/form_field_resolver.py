@@ -10,7 +10,7 @@ UI. The field set is 100% computable from workflow config - no instance state.
 
 import logging
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 from app.application.dtos.workflow_dto import (
@@ -45,6 +45,7 @@ def _derive_field_type_from_schema(param_schema: Dict[str, Any]) -> FormFieldTyp
     - string with format=date -> date
     - string with format=date-time -> datetime
     - string with format=json -> json
+    - string with format=uri -> file
     - object/array -> json
     """
     schema_type = param_schema.get("type", "string")
@@ -87,9 +88,57 @@ def _derive_field_type_from_schema(param_schema: Dict[str, Any]) -> FormFieldTyp
             return "datetime"
         if schema_format == "json":
             return "json"
+        if schema_format == "uri":
+            return "file"
         return "text"
 
     return "text"
+
+
+def _accepted_file_types(param_key: str, param_schema: Dict[str, Any]) -> Optional[List[str]]:
+    """MIME patterns a file field accepts, inferred from its key and title."""
+    hint = f"{param_key} {param_schema.get('title') or ''}".lower()
+    for media in ("image", "video", "audio"):
+        if media in hint:
+            return [f"{media}/*"]
+    return None
+
+
+def _declared_schema(param_schema: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The parameter's schema when the service gives it a type or a fixed set of values."""
+    if param_schema.get("type") or param_schema.get("enum"):
+        return param_schema
+    return None
+
+
+def _provider_options_context(
+    step_config: Dict[str, Any], param_schema: Dict[str, Any], step_params: Dict[str, Any]
+) -> Dict[str, Any]:
+    """What a provider-fetched option list needs from its step: provider, credential, depended-on values."""
+    dynamic_options = param_schema.get("dynamicOptions")
+    if not isinstance(dynamic_options, dict):
+        return {}
+
+    job = step_config.get("job")
+    job = job if isinstance(job, dict) else {}
+    provider_id = step_config.get("provider_id") or job.get("provider_id")
+    credential_id = step_config.get("credential_id") or job.get("credential_id")
+
+    depends_on = dynamic_options.get("dependsOn") or []
+    if isinstance(depends_on, dict):
+        depends_on = [depends_on]
+    context_values = {}
+    for dependency in depends_on:
+        field = dependency.get("field") if isinstance(dependency, dict) else None
+        value = step_params.get(field) if field else None
+        if isinstance(value, (str, int, float, bool)):
+            context_values[field] = value
+
+    return {
+        "provider_id": str(provider_id) if provider_id else None,
+        "credential_id": str(credential_id) if credential_id else None,
+        "context_values": context_values or None,
+    }
 
 
 def _get_nested_value(obj: Any, path: str) -> Any:
@@ -324,7 +373,9 @@ def _derive_form_config_from_schema(
         pattern=param_schema.get("pattern"),
         min=param_schema.get("minimum"),
         max=param_schema.get("maximum"),
-        accepted_file_types=None,
+        accepted_file_types=(
+            _accepted_file_types(param_key, param_schema) if field_type == "file" else None
+        ),
         max_file_size_mb=None,
         size=size,
         item_type=item_type,
@@ -649,6 +700,10 @@ class FormFieldResolver:
                         step_name=step_name,
                         step_order=step_order,
                         config=field_config,
+                        parameter_schema=_declared_schema(param_schema),
+                        **_provider_options_context(
+                            step_config or {}, param_schema, step_params or {}
+                        ),
                     )
                 )
 

@@ -7,6 +7,8 @@ import { Loader2 } from "lucide-react";
 import { FormField } from "@/entities/workflow";
 import {
   FormFieldRenderer,
+  companionFieldKeys,
+  schemaPropsFor,
   collectMissingRequiredFields,
   collectPatternViolations,
   type RequiredCheckEntry,
@@ -40,10 +42,33 @@ export function InputsPanel({
   const [missingFields, setMissingFields] = useState<string[]>([]);
   const [invalidFields, setInvalidFields] = useState<PatternViolation[]>([]);
 
+  const fields = formSchema?.fields || [];
+  const companionKeys = companionFieldKeys(fields);
+
+  // The value a field holds before any edit: the run's saved input, else the field's default.
+  const savedValueOf = (field: FormField): unknown => {
+    const key = `${field.step_id}.${field.parameter_key}`;
+    return (
+      instance.input_data?.form_values?.[key] ??
+      instance.input_data?.[key] ??
+      instance.input_data?.[field.parameter_key] ??
+      normalizeConfig(field.config).defaultValue ??
+      ""
+    );
+  };
+
+  // Current values of the fields another field's widget draws, keyed like formValues.
+  const companionValues: Record<string, unknown> = {};
+  for (const field of fields) {
+    const key = `${field.step_id}.${field.parameter_key}`;
+    if (companionKeys.has(key)) {
+      companionValues[key] = formValues[key] !== undefined ? formValues[key] : savedValueOf(field);
+    }
+  }
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    const fields = formSchema?.fields || [];
     const finalValues: Record<string, unknown> = {};
     const entries: RequiredCheckEntry[] = [];
     const patternEntries: PatternCheckEntry[] = [];
@@ -51,12 +76,7 @@ export function InputsPanel({
     for (const field of fields) {
       const cfg = normalizeConfig(field.config);
       const key = `${field.step_id}.${field.parameter_key}`;
-      const saved =
-        instance.input_data?.form_values?.[key] ??
-        instance.input_data?.[key] ??
-        instance.input_data?.[field.parameter_key] ??
-        cfg.defaultValue ??
-        "";
+      const saved = savedValueOf(field);
       if (saved !== "") finalValues[key] = saved;
 
       const typed = formValues[key];
@@ -99,19 +119,14 @@ export function InputsPanel({
       <div className="bg-card rounded-lg border border-primary p-4">
         <h3 className="text-lg font-medium text-primary mb-4">Input Parameters</h3>
 
-        {formSchema?.fields && formSchema.fields.length > 0 ? (
+        {fields.length > 0 ? (
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-            {formSchema.fields.map((field: FormField) => {
+            {fields.map((field: FormField) => {
               const config = normalizeConfig(field.config);
               const formValueKey = `${field.step_id}.${field.parameter_key}`;
-              const savedValue =
-                instance.input_data?.form_values?.[formValueKey] ??
-                instance.input_data?.[formValueKey] ??
-                instance.input_data?.[field.parameter_key] ??
-                config.defaultValue ??
-                "";
+              if (companionKeys.has(formValueKey)) return null;
               const value =
-                formValues[formValueKey] !== undefined ? formValues[formValueKey] : savedValue;
+                formValues[formValueKey] !== undefined ? formValues[formValueKey] : savedValueOf(field);
 
               return (
                 <div key={formValueKey}>
@@ -126,7 +141,11 @@ export function InputsPanel({
                     config={config}
                     value={value}
                     onChange={(next) => handleChange(formValueKey, next)}
+                    onSiblingChange={(parameterKey, next) =>
+                      handleChange(`${field.step_id}.${parameterKey}`, next)
+                    }
                     paramKey={formValueKey}
+                    {...schemaPropsFor(field, { ...companionValues, ...formValues }, fields)}
                   />
                 </div>
               );

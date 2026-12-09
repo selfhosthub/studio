@@ -244,12 +244,13 @@ class ComfyUIClient:
         subfolder: str = "",
         image_type: str = "input",
         overwrite: bool = True,
+        filename: Optional[str] = None,
     ) -> str:
-        """Upload via /upload/image - works for local and remote servers (no fs access)."""
+        """Upload via /upload/image - works for local and remote servers (no fs access); filename names it in ComfyUI."""
         if not os.path.exists(image_path):
             raise FileNotFoundError(f"Image file not found: {image_path}")
 
-        filename = os.path.basename(image_path)
+        filename = filename or os.path.basename(image_path)
 
         with open(image_path, "rb") as f:
             files = {

@@ -52,6 +52,13 @@ export interface FormFieldResponse {
   step_name: string;
   step_order: number;
   config: FormFieldConfigResponse;
+  /** The service's definition of this parameter; null when it declares none. */
+  parameter_schema?: Record<string, unknown> | null;
+  /** The step's provider and credential, when options are fetched from the provider. */
+  provider_id?: string | null;
+  credential_id?: string | null;
+  /** Step values the fetched options depend on, by parameter key. */
+  context_values?: Record<string, unknown> | null;
 }
 
 export interface WorkflowFormSchemaResponse {

@@ -21,6 +21,7 @@ interface DynamicComboboxProps {
   disabled?: boolean;
   multiple?: boolean;
   previousSteps?: Step[];
+  size?: 'compact' | 'form';
 }
 
 export default function DynamicCombobox({
@@ -37,6 +38,7 @@ export default function DynamicCombobox({
   disabled = false,
   multiple = false,
   previousSteps = [],
+  size = 'compact',
 }: DynamicComboboxProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [inputValue, setInputValue] = useState('');
@@ -257,7 +259,7 @@ export default function DynamicCombobox({
           onChange={handleInputChange}
           onFocus={() => { openDropdown(); handleLazyLoad(); }}
           onKeyDown={handleKeyDown}
-          className={`form-input p-2 pr-8 text-sm ${
+          className={`form-input ${size === 'form' ? 'pr-8' : 'p-2 pr-8 text-sm'} ${
             disabled ? 'bg-card cursor-not-allowed' : ''
           } ${error ? 'border-danger' : ''} ${
             multiple && selectedValues.length > 0 ? 'rounded-b rounded-t-none' : 'rounded'

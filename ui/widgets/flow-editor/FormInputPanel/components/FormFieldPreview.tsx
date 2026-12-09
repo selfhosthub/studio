@@ -4,7 +4,7 @@
 
 import React from 'react';
 import { FormField, FormFieldConfig } from '@/entities/workflow';
-import { FormFieldRenderer } from '@/features/form-field-renderer';
+import { FormFieldRenderer, schemaPropsFor } from '@/features/form-field-renderer';
 
 interface FormFieldPreviewProps {
   field: FormField;
@@ -12,6 +12,10 @@ interface FormFieldPreviewProps {
   value: unknown;
   error?: string;
   onChange: (stepId: string, paramKey: string, value: unknown) => void;
+  /** Every preview value, keyed `{step_id}.{parameter_key}`. */
+  formValues?: Record<string, unknown>;
+  /** The whole form, so a widget that writes a second parameter finds its field. */
+  fields?: FormField[];
 }
 
 /**
@@ -28,6 +32,8 @@ export function FormFieldPreview({
   value,
   error,
   onChange,
+  formValues = {},
+  fields,
 }: FormFieldPreviewProps) {
   const paramKey = `${field.step_id}.${field.parameter_key}`;
   return (
@@ -35,8 +41,10 @@ export function FormFieldPreview({
       config={config}
       value={value}
       onChange={(next) => onChange(field.step_id, field.parameter_key, next)}
+      onSiblingChange={(parameterKey, next) => onChange(field.step_id, parameterKey, next)}
       error={error}
       paramKey={paramKey}
+      {...schemaPropsFor(field, formValues, fields)}
     />
   );
 }

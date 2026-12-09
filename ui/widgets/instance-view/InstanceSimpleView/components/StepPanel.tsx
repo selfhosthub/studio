@@ -17,6 +17,7 @@ import { StepPanelProps, Job } from "../types";
 import {
   normalizeConfig,
   extractDisplayValues,
+  resolveIterationCount,
 } from "../utils";
 import { StepHeaderActions } from "./StepHeaderActions";
 import { StepFileToolbar } from "./StepFileToolbar";
@@ -98,31 +99,13 @@ export function StepPanel({
   const remainingCount = expectedCount > stepResources.length ? expectedCount - stepResources.length : 0;
   const showPartialPlaceholders = isGenerating && remainingCount > 0 && stepResources.length > 0 && !regeneratingResources;
 
-  // Get iteration info
   const stepJobs = jobs.filter((j: Job) => j.step_id === selectedStep.step_id);
-  let iterationCount: number | null = null;
-
-  const iterationJob = stepJobs.find((j: Job) => j.execution_data?.iteration_count);
-  if (iterationJob) {
-    iterationCount = Number(iterationJob.execution_data?.iteration_count);
-  }
-
-  if (!iterationCount && stepResources.length > 0) {
-    const maxIterIndex = stepResources.reduce((max: number, r: OrgFile) => {
-      const idx = r.metadata?.iteration_index;
-      return typeof idx === "number" ? Math.max(max, idx) : max;
-    }, -1);
-    if (maxIterIndex >= 0) {
-      const jobWithCount = stepJobs.find((j: Job) => j.execution_data?.iteration_count);
-      iterationCount = jobWithCount
-        ? Number(jobWithCount.execution_data?.iteration_count)
-        : maxIterIndex + 1;
-    }
-  }
-
-  if (!iterationCount && stepJobs.length > 1) {
-    iterationCount = stepJobs.length;
-  }
+  // A running step counts its planned requests, so every iteration is on screen before its file arrives.
+  const iterationCount = resolveIterationCount(
+    stepJobs,
+    stepResources,
+    selectedStep.status === "running" && expectedCount > 0
+  );
 
   const stepParams = selectedStep.parameters || {};
   let filesPerIteration = STEP_CONFIG_DEFAULTS.filesPerIteration;
@@ -316,7 +299,7 @@ export function StepPanel({
             canControlRun={canControlRun}
           />
 
-          {showFullPlaceholders && !hasIterations ? (
+          {showFullPlaceholders && (!hasIterations || flattenIterations) ? (
             <div className={gridClass}>
               {Array.from({ length: expectedCount }).map((_, i) => (
                 <div

@@ -28,6 +28,10 @@ logger = logging.getLogger(__name__)
 ModelMap = Dict[Tuple[str, str], List[str]]
 
 
+# Widget flags ComfyUI puts on an input filled from its input folder.
+UPLOAD_FLAGS = ("image_upload", "video_upload", "audio_upload", "file_upload")
+
+
 class ModelNotFoundError(ResourceUnavailableError):
     """A declared model has no usable name on this ComfyUI host."""
 
@@ -71,6 +75,10 @@ def build_model_map(object_info: Dict[str, Any]) -> ModelMap:
                 continue
             options = definition[0]
             if not isinstance(options, list):
+                continue
+            # Skip upload inputs: their options are the input folder, not models.
+            config = definition[1] if len(definition) > 1 else None
+            if isinstance(config, dict) and any(config.get(f) for f in UPLOAD_FLAGS):
                 continue
             files = [o for o in options if _looks_like_a_file(o)]
             if files:

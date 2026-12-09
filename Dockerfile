@@ -115,15 +115,14 @@ RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
 
 # --- studio-console (in-container operator tool) ---
 # Installed into /opt/uv-tools with the shim on /usr/local/bin so the binary
-# is on PATH for every process in the image. Always rebuilds: the ADD of the
-# GitHub release metadata changes whenever the release does, busting the cache.
+# is on PATH for every process in the image. ADD fetches the released wheel,
+# so the install layer rebuilds when the wheel changes.
 COPY --from=ghcr.io/astral-sh/uv:0.13.5 /uv /usr/local/bin/uv
 ENV UV_TOOL_DIR=/opt/uv-tools \
     UV_TOOL_BIN_DIR=/usr/local/bin
 RUN test -n "${STUDIO_CONSOLE_VERSION}" || (echo "STUDIO_CONSOLE_VERSION build arg required" >&2 && exit 1)
-ADD "https://api.github.com/repos/selfhosthub/studio-console/releases/tags/v${STUDIO_CONSOLE_VERSION}" /tmp/.console-release.json
-RUN uv tool install \
-        "https://github.com/selfhosthub/studio-console/releases/download/v${STUDIO_CONSOLE_VERSION}/studio_console-${STUDIO_CONSOLE_VERSION}-py3-none-any.whl" \
+ADD "https://github.com/selfhosthub/studio-console/releases/download/v${STUDIO_CONSOLE_VERSION}/studio_console-${STUDIO_CONSOLE_VERSION}-py3-none-any.whl" /tmp/console-wheel/
+RUN uv tool install "/tmp/console-wheel/studio_console-${STUDIO_CONSOLE_VERSION}-py3-none-any.whl" \
     && chmod -R a+rX /opt/uv-tools
 
 # --- API ---

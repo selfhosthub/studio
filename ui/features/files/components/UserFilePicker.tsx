@@ -2,7 +2,8 @@
 
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import ReactDOM from 'react-dom';
 import { getFiles, uploadFile, apiFetchBlob } from '@/shared/api';
 import { asOutputResources } from '@/shared/api/files';
 import { getApiUrl, API_VERSION } from '@/shared/lib/config';
@@ -83,6 +84,17 @@ function MediaIcon({ type, className }: { type: MediaType; className?: string })
   }
 }
 
+// The list's max-h-80 in px, and its gap from the input.
+const LIST_MAX_HEIGHT = 320;
+const LIST_GAP = 4;
+
+interface ListPosition {
+  left: number;
+  width: number;
+  top?: number;
+  bottom?: number;
+}
+
 export default function UserFilePicker({
   value,
   onChange,
@@ -97,6 +109,39 @@ export default function UserFilePicker({
   const [filter, setFilter] = useState<MediaType>(mediaTypeFilter);
   const [inputValue, setInputValue] = useState(value || '');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [listPosition, setListPosition] = useState<ListPosition | null>(null);
+
+  // Put the list under the input, or above it when the window has no room below.
+  const placeList = useCallback(() => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const below = window.innerHeight - rect.bottom;
+    const fitsBelow = below >= LIST_MAX_HEIGHT + LIST_GAP || below >= rect.top;
+    setListPosition({
+      left: rect.left,
+      width: rect.width,
+      ...(fitsBelow
+        ? { top: rect.bottom + LIST_GAP }
+        : { bottom: window.innerHeight - rect.top + LIST_GAP }),
+    });
+  }, []);
+
+  // Keep the list on the input while the page scrolls or resizes.
+  useEffect(() => {
+    if (!isOpen) return;
+    window.addEventListener('scroll', placeList, true);
+    window.addEventListener('resize', placeList);
+    return () => {
+      window.removeEventListener('scroll', placeList, true);
+      window.removeEventListener('resize', placeList);
+    };
+  }, [isOpen, placeList]);
+
+  const toggleList = () => {
+    if (!isOpen) placeList();
+    setIsOpen(!isOpen);
+  };
 
   // Sync input with external value during render when value prop changes (Pattern B).
   const [prevValue, setPrevValue] = useState(value);
@@ -213,7 +258,7 @@ export default function UserFilePicker({
   const displayName = getDisplayName();
 
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       {/* Input with dropdown trigger */}
       <div className="flex items-center gap-1">
         <div className="relative flex-1">
@@ -246,7 +291,7 @@ export default function UserFilePicker({
             </button>
             <button
               type="button"
-              onClick={() => setIsOpen(!isOpen)}
+              onClick={toggleList}
               className="p-1 text-muted hover:text-info"
               title="Browse files"
             >
@@ -266,8 +311,12 @@ export default function UserFilePicker({
       />
 
       {/* Dropdown */}
-      {isOpen && (
-        <div className="absolute z-50 mt-1 w-full bg-card border border-primary rounded-lg shadow-lg max-h-80 overflow-hidden">
+      {isOpen && listPosition && ReactDOM.createPortal(
+        <div
+          data-step-config-dropdown
+          className="fixed z-[9999] bg-card border border-primary rounded-lg shadow-lg max-h-80 overflow-hidden"
+          style={listPosition}
+        >
           {/* Filter tabs (only if showing all types) */}
           {mediaTypeFilter === 'all' && (
             <div className="flex border-b border-primary bg-surface">
@@ -363,7 +412,8 @@ export default function UserFilePicker({
               Close
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

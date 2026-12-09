@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 _BASE_DELAY = settings.TRANSFER_RETRY_BASE_DELAY
 _MAX_DELAY = settings.TRANSFER_RETRY_MAX_DELAY
 _MAX_RETRIES = settings.HTTP_MAX_RETRIES
+_PARTS_THRESHOLD = settings.UPLOAD_IN_PARTS_ABOVE_MB * 1024 * 1024
 
 
 def _sanitize_step_filename(display_name: str, file_extension: str) -> str:
@@ -49,7 +50,9 @@ class FileUploadClient:
 
     1. **Remote** (`storage_mode != "local"`, or `organization_id` /
        `instance_id` not supplied): multipart `POST /files/upload` -
-       bytes travel over HTTP. Always the safe fallback.
+       bytes travel over HTTP. Always the safe fallback. A file over
+       `UPLOAD_IN_PARTS_ABOVE_MB` goes to `/files/uploads` in parts,
+       one request per part.
     2. **Local** (worker shares the API's `/workspace` mount AND the
        caller supplied org_id + instance_id): atomic-rename into the
        canonical `/workspace/orgs/{org}/instances/{inst}/{sanitized}`
@@ -121,6 +124,14 @@ class FileUploadClient:
                     f"Local upload failed for {filename}; falling back to "
                     f"multipart: {exc}"
                 )
+
+        if os.path.getsize(local_path) > _PARTS_THRESHOLD:
+            return self._upload_in_parts(
+                local_path=local_path,
+                filename=filename,
+                job_id=job_id,
+                thumbnail_path=thumbnail_path,
+            )
 
         return self._upload_multipart(
             local_path=local_path,
@@ -291,6 +302,103 @@ class FileUploadClient:
         raise RuntimeError(
             f"File upload failed after {_MAX_RETRIES + 1} attempts: {last_exc}"
         ) from last_exc
+
+    def _upload_in_parts(
+        self,
+        local_path: str,
+        filename: str,
+        job_id: Optional[str],
+        thumbnail_path: Optional[str],
+    ) -> str:
+        """Send the file as parts, each its own request, then have the API store it."""
+        base_url = f"{self._base_url}/api/v1/internal/files/uploads"
+        job: dict = {"job_id": job_id} if job_id else {}
+        started = self._send(
+            "POST",
+            base_url,
+            f"{filename} (start)",
+            json={"filename": filename, "size": os.path.getsize(local_path), **job},
+        ).json()
+        upload_url = f"{base_url}/{started['upload_id']}"
+        part_count = started["part_count"]
+
+        thumbnail = None
+        if thumbnail_path:
+            with open(thumbnail_path, "rb") as thumb_fh:
+                thumbnail = {
+                    "thumbnail": (
+                        os.path.basename(thumbnail_path),
+                        thumb_fh.read(),
+                        "image/jpeg",
+                    )
+                }
+
+        try:
+            with open(local_path, "rb") as fh:
+                for index in range(part_count):
+                    self._send(
+                        "PUT",
+                        f"{upload_url}/parts/{index}",
+                        f"{filename} (part {index + 1}/{part_count})",
+                        params=job,
+                        content=fh.read(started["part_size"]),
+                    )
+            completed = self._send(
+                "POST",
+                f"{upload_url}/complete",
+                f"{filename} (completion)",
+                data={"filename": filename, **job},
+                files=thumbnail,
+            )
+        except Exception:
+            self._discard(upload_url, job)
+            raise
+
+        virtual_path = completed.json()["virtual_path"]
+        logger.debug(f"Uploaded {filename} → {virtual_path} in {part_count} parts")
+        return virtual_path
+
+    def _send(self, method: str, url: str, what: str, **kwargs) -> httpx.Response:
+        """One upload request, retried with backoff; raises once the retries run out."""
+        delay = _BASE_DELAY
+        last_exc: Exception = RuntimeError("upload never attempted")
+        for attempt in range(_MAX_RETRIES + 1):
+            try:
+                response = httpx.request(
+                    method,
+                    url,
+                    headers=self._auth_headers(),
+                    timeout=settings.TRANSFER_TIMEOUT_S,
+                    **kwargs,
+                )
+                response.raise_for_status()
+                return response
+            except Exception as exc:
+                last_exc = exc
+                if attempt < _MAX_RETRIES:
+                    logger.warning(
+                        f"Upload of {what} attempt {attempt + 1}/{_MAX_RETRIES + 1} failed: {exc}. "
+                        f"Retrying in {delay:.0f}s"
+                    )
+                    time.sleep(delay)
+                    delay = min(delay * 2, _MAX_DELAY)
+
+        raise RuntimeError(
+            f"File upload failed after {_MAX_RETRIES + 1} attempts: {last_exc}"
+        ) from last_exc
+
+    def _discard(self, upload_url: str, job: dict) -> None:
+        """Ask the API to drop an upload in progress; a refusal is only logged."""
+        try:
+            httpx.request(
+                "DELETE",
+                upload_url,
+                headers=self._auth_headers(),
+                params=job,
+                timeout=settings.HTTP_INTERNAL_TIMEOUT_S,
+            ).raise_for_status()
+        except Exception as exc:
+            logger.warning(f"Could not discard the unfinished upload {upload_url}: {exc}")
 
     def download(self, resource_id: str) -> str:
         """Download a file by resource_id from the API to a temp file; returns local path."""

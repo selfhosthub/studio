@@ -12,6 +12,7 @@ import { useConfirm } from '@/shared/ui/ConfirmDialog';
 import {
   getSystemHealth,
   deregisterWorker,
+  revokeWorkerEnrollment,
   getDatabaseStats,
   getOrganizationStorage,
   type SystemHealthResponse,
@@ -20,6 +21,8 @@ import {
   type StorageSortField,
   type SortOrder,
 } from '@/shared/api';
+
+import { deregisterMessage, revokeAccessMessage, workerDisplayName } from '../lib/workerAccess';
 
 export const TAB_IDS = ['queue', 'workers', 'storage', 'database', 'messaging'] as const;
 export type TabId = (typeof TAB_IDS)[number];
@@ -159,9 +162,10 @@ export function useInfrastructureData() {
   }, [storageSortBy, storageSortOrder, storagePageSize, fetchStorageData, setStorageSortBy, setStorageSortOrder]);
 
   const handleDeregisterWorker = useCallback(async (workerId: string, workerName: string) => {
+    const worker = health?.workers.workers.find((w) => w.worker_id === workerId);
     if (!(await confirm({
       title: 'Deregister worker',
-      message: `Are you sure you want to deregister worker "${workerName}"? The worker will be notified to stop gracefully.`,
+      message: deregisterMessage(workerName || (worker ? workerDisplayName(worker) : workerId), worker),
       confirmLabel: 'Deregister',
       variant: 'danger',
     }))) {
@@ -174,7 +178,28 @@ export function useInfrastructureData() {
       console.error('Failed to deregister worker:', err);
       toast({ title: 'Deregister failed', description: err instanceof Error ? err.message : 'Failed to deregister worker', variant: 'destructive' });
     }
-  }, [confirm, fetchHealth, toast]);
+  }, [confirm, fetchHealth, health, toast]);
+
+  const handleRevokeWorkerAccess = useCallback(async (workerId: string, workerName: string) => {
+    const workers = health?.workers.workers ?? [];
+    const worker = workers.find((w) => w.worker_id === workerId);
+    if (!worker?.enrollment_id) return;
+    if (!(await confirm({
+      title: 'Revoke access',
+      message: revokeAccessMessage(workerName || workerDisplayName(worker), worker, workers),
+      confirmLabel: 'Revoke access',
+      variant: 'danger',
+    }))) {
+      return;
+    }
+    try {
+      await revokeWorkerEnrollment(worker.enrollment_id);
+      fetchHealth();
+    } catch (err: unknown) {
+      console.error('Failed to revoke worker access:', err);
+      toast({ title: 'Revoke failed', description: err instanceof Error ? err.message : 'Failed to revoke access', variant: 'destructive' });
+    }
+  }, [confirm, fetchHealth, health, toast]);
 
   // Initial fetch
   useEffect(() => {
@@ -235,5 +260,6 @@ export function useInfrastructureData() {
 
     // Workers
     handleDeregisterWorker,
+    handleRevokeWorkerAccess,
   };
 }

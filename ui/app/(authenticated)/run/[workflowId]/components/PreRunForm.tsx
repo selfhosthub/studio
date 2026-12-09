@@ -22,6 +22,8 @@ import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import type { WorkflowFormSchemaResponse, FormFieldResponse } from "@/shared/api";
 import {
   FormFieldRenderer,
+  companionFieldKeys,
+  schemaPropsFor,
   collectMissingRequiredFields,
   collectPatternViolations,
   type RequiredCheckEntry,
@@ -106,7 +108,11 @@ export default function PreRunForm({
   onSubmit,
 }: PreRunFormProps) {
   const fields = useMemo(() => formSchema?.fields ?? [], [formSchema]);
-  const groupedFields = useMemo(() => groupFieldsByStep(fields), [fields]);
+  // Fields another field's widget draws and writes get no row of their own.
+  const groupedFields = useMemo(() => {
+    const companionKeys = companionFieldKeys(fields);
+    return groupFieldsByStep(fields.filter((field) => !companionKeys.has(fieldKey(field))));
+  }, [fields]);
   const initialDefaults = useMemo(() => computeInitialDefaults(fields), [fields]);
 
   const [formValues, setFormValues] = useState<Record<string, unknown>>({});
@@ -235,8 +241,12 @@ export default function PreRunForm({
         config={toCanonicalConfig(field.config, field)}
         value={formValues[key]}
         onChange={(next) => handleFieldChange(field, next)}
+        onSiblingChange={(parameterKey, next) =>
+          setFormValues((prev) => ({ ...prev, [`${field.step_id}.${parameterKey}`]: next }))
+        }
         paramKey={key}
         autoFocus={autoFocus}
+        {...schemaPropsFor(field, formValues, fields)}
       />
     );
   };

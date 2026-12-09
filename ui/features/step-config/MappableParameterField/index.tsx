@@ -11,13 +11,12 @@ import { useConfirm } from '@/shared/ui/ConfirmDialog';
 
 // Extracted components
 import { PromptInput } from './components/PromptInput';
-import { StaticInputRenderer } from './components/StaticInputRenderer';
+import { StaticInputRenderer, standaloneArrayWidget } from './components/StaticInputRenderer';
 import { MappedFieldSelector } from './components/MappedFieldSelector';
 import { ArrayItemsPanel } from './components/ArrayItemsPanel';
 import { ConfiguredSecretsNote } from '@/features/step-config/ConfiguredSecretsNote';
 
 // Array widget registry
-import { getArrayWidget } from '@/shared/lib/array-widget-registry';
 import '@/features/step-config/register-builtin-widgets'; // Auto-register built-in widgets
 
 // Utils
@@ -442,48 +441,38 @@ const confirm = useConfirm();
             arrayMappingNotice={arrayMappingNotice}
           />
         ) : isForm ? renderFormConfig() : isArrayType ? (
-          schema.dynamicOptions && providerId ? (
-            <DynamicCombobox id={paramKey} value={Array.isArray(value) ? value : (schema.default || [])} onChange={(newValue) => onValueChange(paramKey, newValue)} dynamicOptions={schema.dynamicOptions} providerId={providerId} credentialId={credentialId} formData={allFieldValues} required={required} placeholder={schema.ui?.placeholder || `Select ${schema.title || paramKey}...`} className="flex-1" multiple={true} previousSteps={previousSteps} />
-          ) : (() => {
-            const widgetName = schema.ui?.widget || (schema.items?.enum ? 'multiselect' : null);
-            const WidgetComponent = widgetName ? getArrayWidget(widgetName) : null;
-
-            if (WidgetComponent) {
-              const commonProps = {
-                value: Array.isArray(value) ? value : (schema.default || []),
-                paramKey,
-              };
-              if (widgetName === 'tags') {
-                return <WidgetComponent {...commonProps} itemType={schema.items?.type || 'string'} placeholder={schema.ui?.placeholder || 'Type and press Enter to add'} onChange={onValueChange} />;
-              } else if (widgetName === 'record-editor') {
-                return <div className="flex-1 w-full"><WidgetComponent {...commonProps} onChange={(newValue: any[]) => onValueChange(paramKey, newValue)} providerId={providerId} credentialId={credentialId} fieldValues={allFieldValues} config={schema.ui?.schemaConfig} previousSteps={previousSteps} /></div>;
-              } else if (widgetName === 'multiselect') {
-                return <WidgetComponent value={value} schema={schema} paramKey={paramKey} onValueChange={onValueChange} />;
-              } else {
-                return <WidgetComponent {...commonProps} schema={schema} onValueChange={onValueChange} />;
-              }
-            }
-
-            return (
-              <ArrayItemsPanel
-                schema={schema}
-                value={value}
-                paramKey={paramKey}
-                onValueChange={onValueChange}
-                onMappingChange={onMappingChange}
-                onReorderMappings={onReorderMappings}
-                onRemoveItemMappings={onRemoveItemMappings}
-                allInputMappings={allInputMappings}
-                previousSteps={previousSteps}
-                uiState={uiState}
-                onUiStateChange={onUiStateChange}
-                allFieldValues={allFieldValues}
-                instanceFormFields={instanceFormFields}
-                currentStepId={currentStepId}
-                arrayMappingNotice={arrayMappingNotice}
-              />
-            );
-          })()
+          standaloneArrayWidget(schema, providerId) ? (
+            <StaticInputRenderer
+              schema={schema}
+              value={value}
+              paramKey={paramKey}
+              label={label}
+              onValueChange={onValueChange}
+              allFieldValues={allFieldValues}
+              providerId={providerId}
+              credentialId={credentialId}
+              required={required}
+              previousSteps={previousSteps}
+            />
+          ) : (
+            <ArrayItemsPanel
+              schema={schema}
+              value={value}
+              paramKey={paramKey}
+              onValueChange={onValueChange}
+              onMappingChange={onMappingChange}
+              onReorderMappings={onReorderMappings}
+              onRemoveItemMappings={onRemoveItemMappings}
+              allInputMappings={allInputMappings}
+              previousSteps={previousSteps}
+              uiState={uiState}
+              onUiStateChange={onUiStateChange}
+              allFieldValues={allFieldValues}
+              instanceFormFields={instanceFormFields}
+              currentStepId={currentStepId}
+              arrayMappingNotice={arrayMappingNotice}
+            />
+          )
         ) : secretConfigured ? (
           <div className="flex-1 min-w-0" data-testid={`param-secret-configured-${paramKey}`}>
             <input

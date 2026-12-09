@@ -208,6 +208,13 @@ class JoinTokenCreateRequest(BaseModel):
     )
 
 
+class QueueOptionsResponse(BaseModel):
+    queues: List[str] = Field(..., description="Every queue a credential may name")
+    installed: List[str] = Field(
+        ..., description="Queues the installed providers and ComfyUI packages declare"
+    )
+
+
 class JoinTokenCreateResponse(BaseModel):
     id: UUID
     token: str = Field(..., description="Shown once; only its hash is stored")

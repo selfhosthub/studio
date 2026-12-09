@@ -212,7 +212,7 @@ export const NestedArrayField = React.memo(function NestedArrayField({
   );
 
   return (
-    <div className="space-y-2">
+    <div className="flex-1 min-w-0 space-y-2">
       {nestedValue.map((item, idx) => {
         const fieldGroups = groupFields(item);
         const sortedGroupIds = getSortedGroupIds(fieldGroups);

@@ -9,8 +9,9 @@ import os
 import shutil
 import logging
 import time
+import uuid
 from pathlib import Path
-from typing import Dict, Any, Optional, Tuple
+from typing import Callable, Dict, Any, Optional, Tuple
 
 try:
     from PIL import Image
@@ -25,6 +26,8 @@ from studio_workers.utils.error_codes import (
     failure_detail,
 )
 from studio_workers.utils.file_upload_client import FileUploadClient
+from studio_workers.utils.media_download import download_to_temp, studio_file_id
+from studio_workers.utils.security import resolve_media_source
 from studio_workers.worker_types import get_worker_config, resolve_queues
 from studio_workers.settings import settings
 from studio_workers.engines.comfyui.settings import settings as comfyui_settings
@@ -134,11 +137,50 @@ class ComfyUIWorker(WorkerBase):
 
         return is_available
 
+    def _fetch_input_image(
+        self, image_ref: Any
+    ) -> Optional[Tuple[str, Optional[Callable[[], None]]]]:
+        """Local path of an input image plus the cleanup for a temp copy; None when the value is not a file reference."""
+        if isinstance(image_ref, dict):
+            virtual_path, url = image_ref.get("virtual_path"), image_ref.get("url")
+        elif isinstance(image_ref, str) and image_ref.startswith("/orgs/"):
+            virtual_path, url = image_ref, None
+        elif isinstance(image_ref, str) and image_ref.startswith(("http://", "https://")):
+            virtual_path, url = None, image_ref
+        else:
+            return None
+        if not virtual_path and not url:
+            return None
+
+        # A file picked from Files: fetched by id from this worker's own API, never from the link's host.
+        file_id = studio_file_id(url) if url and not virtual_path else None
+        if file_id:
+            path = self._file_upload_client.download(file_id)
+            return path, lambda: shutil.rmtree(os.path.dirname(path), ignore_errors=True)
+
+        fetched = []
+        default_ext = os.path.splitext(virtual_path or "")[1] or ".png"
+
+        def download(target_url: str) -> str:
+            fetched.append(download_to_temp(target_url, default_ext))
+            return fetched[0]
+
+        # Shared workspace first, the link second.
+        path = resolve_media_source(virtual_path, url, settings.WORKSPACE_ROOT, download)
+        if not fetched:
+            return path, None
+
+        def remove_temp() -> None:
+            if os.path.exists(path):
+                os.remove(path)
+
+        return path, remove_temp
+
     def _prepare_input_images(
         self,
         parameters: Dict[str, Any],
     ) -> Dict[str, Any]:
-        """Download virtual_path images from storage and upload them to ComfyUI's input folder."""
+        """Load input images (Studio files or web links) into ComfyUI's input folder."""
         assert self.client is not None, "ComfyUI client not initialized"
 
         updated_params = parameters.copy()
@@ -147,41 +189,27 @@ class ComfyUIWorker(WorkerBase):
             if param_name not in parameters:
                 continue
 
-            image_ref = parameters[param_name]
-
-            # Enqueue-side ships file refs as dual-view {virtual_path, url,
-            # filename} dicts; this engine downloads via the /orgs/ form,
-            # so collapse the record to virtual_path here. URL-string and
-            # legacy /orgs/ string inputs pass through unchanged.
-            if isinstance(image_ref, dict):
-                image_ref = image_ref.get("virtual_path")
-
-            if not isinstance(image_ref, str):
-                continue
-
-            if not image_ref.startswith("/orgs/"):
-                logger.debug(
-                    f"Image param '{param_name}' is not a virtual_path: {image_ref[:50]}"
-                )
-                continue
-
-            logger.debug(f"Downloading input image from storage: {image_ref}")
-
+            cleanup = None
             try:
-                local_path = self._file_upload_client.download(image_ref)
-                logger.debug(f"Downloaded to temp: {local_path}")
+                fetched = self._fetch_input_image(parameters[param_name])
+                if fetched is None:
+                    logger.debug(f"Image param '{param_name}' is not a file reference")
+                    continue
+                local_path, cleanup = fetched
 
-                comfyui_filename = self.client.upload_image(local_path)
-                logger.debug(f"Uploaded to ComfyUI as: {comfyui_filename}")
-
-                updated_params[param_name] = comfyui_filename
-
-                if os.path.exists(local_path):
-                    os.remove(local_path)
+                # Upload under a unique name.
+                ext = os.path.splitext(local_path)[1] or ".png"
+                updated_params[param_name] = self.client.upload_image(
+                    local_path, filename=f"{uuid.uuid4().hex}{ext}"
+                )
+                logger.debug(f"Uploaded to ComfyUI as: {updated_params[param_name]}")
 
             except Exception as e:
                 logger.error(f"Failed to prepare input image '{param_name}': {e}")
-                raise RuntimeError(f"Failed to load input image: {e}")
+                raise RuntimeError(f"Failed to load input image: {e}") from e
+            finally:
+                if cleanup:
+                    cleanup()
 
         return updated_params
 
@@ -265,9 +293,6 @@ class ComfyUIWorker(WorkerBase):
 
         # Worker receives already-styled prompts with positive/negative merged.
 
-        if any(param in parameters for param in IMAGE_INPUT_PARAMS):
-            parameters = self._prepare_input_images(parameters)
-
         prompt_preview = parameters.get("prompt", "")[:60]
         if len(parameters.get("prompt", "")) > 60:
             prompt_preview += "..."
@@ -284,6 +309,9 @@ class ComfyUIWorker(WorkerBase):
 
         job_start_time = time.time()
         try:
+            if any(param in parameters for param in IMAGE_INPUT_PARAMS):
+                parameters = self._prepare_input_images(parameters)
+
             custom_workflow = parameters.get("workflow")
             resolved_params: Dict[str, Any] = {}
 

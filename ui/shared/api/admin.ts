@@ -73,6 +73,10 @@ export interface WorkerStats {
   offline: number;
   workers: Array<{
     worker_id: string;
+    name?: string;
+    enrollment_id?: string | null;
+    enrollment_label?: string | null;
+    enrollment_revoked?: boolean;
     status: string;
     ttl_seconds: number;
     queues?: string[];
@@ -167,7 +171,7 @@ export async function getWorkersHealth(): Promise<WorkerStats> {
   return apiRequest<WorkerStats>('/infrastructure/health/workers');
 }
 
-/** Worker is signalled via its next heartbeat and is expected to stop gracefully. */
+/** Removes the worker's row; a running worker registers again on its next heartbeat. */
 export async function deregisterWorker(workerId: string): Promise<{ status: string; message: string }> {
   return apiRequest<{ status: string; message: string }>(`/infrastructure/health/workers/${workerId}/deregister`, {
     method: 'POST',
@@ -468,8 +472,24 @@ export async function mintJoinToken(
   });
 }
 
+export interface QueueOptions {
+  queues: string[];
+  installed: string[];
+}
+
+export async function getQueueOptions(): Promise<QueueOptions> {
+  return apiRequest<QueueOptions>('/infrastructure/workers/queue-options');
+}
+
 export async function getJoinTokens(): Promise<JoinToken[]> {
   return apiRequest<JoinToken[]>('/infrastructure/workers/join-tokens');
+}
+
+/** Removes a join token no worker has used. */
+export async function revokeJoinToken(tokenId: string): Promise<void> {
+  return apiRequest<void>(`/infrastructure/workers/join-tokens/${tokenId}`, {
+    method: 'DELETE',
+  });
 }
 
 export async function getWorkerEnrollments(): Promise<WorkerEnrollment[]> {

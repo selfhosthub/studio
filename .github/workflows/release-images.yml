@@ -143,10 +143,6 @@ jobs:
           build-contexts: |
             ${{ matrix.contracts && 'contracts=workers/studio_workers/contracts' || '' }}
             ${{ matrix.contracts && 'contracts-data=contracts-data' || '' }}
-          # Cache scope is arch-qualified: each arch builds separately, so a shared
-          # scope would let the two legs clobber each other's cache.
-          cache-from: type=gha,scope=${{ matrix.image }}-${{ matrix.arch }}
-          cache-to: type=gha,mode=min,scope=${{ matrix.image }}-${{ matrix.arch }}
           # Push by digest only (no tag); the merge job assembles the manifest list.
           outputs: type=image,name=${{ env.REGISTRY }}/${{ env.OWNER }}/${{ matrix.image }},push-by-digest=true,name-canonical=true,push=true
           provenance: false

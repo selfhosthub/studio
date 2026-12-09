@@ -39,7 +39,14 @@ from app.domain.audit.models import (
     ResourceType,
 )
 from app.domain.instance_step.step_execution_repository import StepExecutionRepository
-from app.presentation.api.uploads import spooled_upload
+from app.application.services.staged_upload_service import StagedUploadService
+from app.presentation.api.uploads import (
+    file_extension,
+    get_staged_upload_service,
+    resolved_mime_type,
+    spooled_upload,
+    user_upload_owner,
+)
 from app.presentation.api.dependencies import (
     CurrentUser,
     get_audit_service,
@@ -1515,6 +1522,80 @@ async def upload_files_to_step(
         OrgFileResponse.from_domain(resource, api_base_url)
         for resource in created_resources
     ]
+
+
+@router.post(
+    "/{instance_id}/step_executions/{step_id}/uploads/{upload_id}/complete",
+    response_model=OrgFileResponse,
+)
+async def complete_upload_to_step(
+    instance_id: UUID = Path(..., description="Instance ID"),
+    step_id: str = Path(..., description="Step ID (workflow step key)"),
+    upload_id: str = Path(..., description="Upload sent in parts"),
+    user: CurrentUser = Depends(require_tenant),
+    service: InstanceService = Depends(get_instance_service),
+    resource_service: OrgFileService = Depends(get_org_file_service),
+    step_execution_repo: StepExecutionRepository = Depends(
+        get_step_execution_repository
+    ),
+    audit_service: AuditService = Depends(get_audit_service),
+    staged: StagedUploadService = Depends(get_staged_upload_service),
+):
+    """Store an upload whose parts have all arrived as a file of the step."""
+    org_id = UUID(user["org_id"])
+    instance = await service.get_instance(instance_id)
+    if not instance:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Instance {instance_id} not found",
+        )
+
+    if instance.organization_id != org_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to this instance",
+        )
+    require_run_control(instance, user)
+
+    instance_step = await step_execution_repo.get_by_instance_and_key(
+        instance_id, step_id
+    )
+    if not instance_step:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Node '{step_id}' not found for instance {instance_id}",
+        )
+
+    upload = staged.get(upload_id, org_id, user_upload_owner(user["id"]))
+
+    await _audit_instance_action(
+        audit_service,
+        user,
+        AuditAction.UPLOAD,
+        instance,
+        resource_type=ResourceType.INSTANCE_STEP,
+        metadata={
+            "step_id": step_id,
+            "file_count": 1,
+            "filenames": [upload.filename],
+        },
+    )
+
+    with staged.completed(upload) as stream:
+        resource = await resource_service.upload_file_to_step(
+            instance_id=instance_id,
+            step_key=step_id,
+            organization_id=org_id,
+            file_content=stream,
+            file_size=upload.size,
+            mime_type=resolved_mime_type(upload.mime_type, upload.filename),
+            file_extension=file_extension(upload.filename),
+            display_name=upload.filename,
+            job_execution_id=None,
+            instance_step_id=instance_step.id,
+        )
+
+    return OrgFileResponse.from_domain(resource, settings.API_BASE_URL)
 
 
 class AddFilesFromLibraryRequest(BaseModel):

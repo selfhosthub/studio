@@ -216,6 +216,13 @@ class FormFieldResponse(BaseModel):
     step_name: str
     step_order: int
     config: FormFieldConfigResponse
+    # The service's definition of this parameter; None when it declares none.
+    parameter_schema: Optional[Dict[str, Any]] = None
+    # The step's provider and credential, when options are fetched from the provider.
+    provider_id: Optional[str] = None
+    credential_id: Optional[str] = None
+    # Step values the fetched options depend on, by parameter key.
+    context_values: Optional[Dict[str, Any]] = None
 
 
 class WorkflowFormSchemaResponse(BaseModel):

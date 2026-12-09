@@ -1,6 +1,6 @@
 # api/app/infrastructure/scheduling/cleanup_task.py
 
-"""Periodic cleanup callback: dead-letter replay → worker cleanup → stale-step sweep.
+"""Periodic cleanup callback: dead-letter replay → staged upload sweep → worker cleanup → stale-step sweep.
 
 Replay runs first so results land in the DB before the sweep checks for staleness.
 Each cycle opens a fresh session; failures in one step are logged and don't abort others.
@@ -21,6 +21,7 @@ from app.application.services.result_processing.step_result_enrichment import (
     client_error_for_report,
 )
 from app.application.services.instance_notifier import InstanceNotifier
+from app.application.services.staged_upload_service import StagedUploadService
 from app.application.services.webhook_reconcile_sweep_service import (
     WebhookReconcileSweepService,
 )
@@ -37,6 +38,7 @@ from app.infrastructure.repositories.step_execution_repository import (
 from app.infrastructure.repositories.worker_repository import (
     SQLAlchemyWorkerRepository,
 )
+from app.infrastructure.storage.staged_upload_store import StagedUploadStore
 
 logger = logging.getLogger(__name__)
 
@@ -126,6 +128,11 @@ def build_cleanup_callback(
                 await replay_service.replay()
             except Exception as e:
                 logger.error(f"Dead-letter replay failed: {safe_error_message(e)}")
+
+        try:
+            StagedUploadService(StagedUploadStore()).sweep()
+        except Exception as e:
+            logger.error(f"Staged upload sweep failed: {safe_error_message(e)}")
 
         # Steps 2-3: DB-touching cleanup under one session.
         try:

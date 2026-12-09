@@ -33,6 +33,9 @@ export interface PropertySchema {
     section?: string;
     group?: string;  // Sub-section group within array items
     placeholder?: string;
+    hidden?: boolean;  // Not shown as its own field
+    /** Suggested values for the combobox widget; free text stays allowed. */
+    suggestions?: Array<string | { value: string; label?: string }>;
     rows?: number;  // Textarea row count (falls back to size default)
     coming_soon?: boolean;  // Mark field as not yet implemented
     prompt?: boolean;  // Allow prompt mapping for this parameter

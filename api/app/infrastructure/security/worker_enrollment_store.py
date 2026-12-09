@@ -99,6 +99,21 @@ async def list_join_tokens() -> List[Dict[str, Any]]:
         ]
 
 
+async def revoke_join_token(token_id: uuid.UUID) -> bool:
+    """Delete an unused join token. Returns False if it does not exist or was already used."""
+    async with db.get_session_factory()() as session:
+        result = await session.execute(
+            text(
+                "DELETE FROM worker_join_tokens "
+                "WHERE id = :id AND used_at IS NULL RETURNING id"
+            ),
+            {"id": token_id},
+        )
+        row = result.fetchone()
+        await session.commit()
+    return row is not None
+
+
 async def _insert_enrollment(
     session: Any, label: str, queues: List[str], join_token_id: Optional[uuid.UUID]
 ) -> Dict[str, Any]:
@@ -376,3 +391,15 @@ async def poll_enrollment_request(
     if not row:
         return None
     return {"status": row[0], "credential": None, "queues": []}
+
+
+async def declared_service_queues() -> List[str]:
+    """Queues the installed provider services and ComfyUI packages declare."""
+    async with db.get_session_factory()() as session:
+        result = await session.execute(
+            text(
+                "SELECT DISTINCT client_metadata->>'queue' FROM provider_services "
+                "WHERE client_metadata->>'queue' IS NOT NULL"
+            )
+        )
+        return sorted(q for (q,) in result.fetchall() if q)

@@ -41,7 +41,17 @@ from app.domain.audit.models import (
 )
 from app.domain.org_file.models import ResourceSource, ResourceStatus
 from app.domain.org_file.repository import OrgFileKind, OrgFileQuery, OrgFileSort
-from app.presentation.api.uploads import spooled_upload
+from app.application.services.staged_upload_service import StagedUploadService
+from app.presentation.api.uploads import (
+    StagedUploadResponse,
+    StartUploadRequest,
+    file_extension,
+    get_staged_upload_service,
+    refuse_oversize_upload,
+    resolved_mime_type,
+    spooled_upload,
+    user_upload_owner,
+)
 from app.presentation.api.dependencies import (
     CurrentUser,
     get_audit_service,
@@ -689,6 +699,77 @@ async def upload_files(
         OrgFileResponse.from_domain(resource, api_base_url)
         for resource in created_resources
     ]
+
+
+@router.post(
+    "/files/uploads",
+    response_model=StagedUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def start_upload(
+    body: StartUploadRequest,
+    user: CurrentUser = Depends(get_current_user),
+    service: OrgFileService = Depends(get_org_file_service),
+    staged: StagedUploadService = Depends(get_staged_upload_service),
+) -> StagedUploadResponse:
+    """Open an upload that arrives in parts, for a file too large for one request."""
+    org_id = UUID(user["org_id"])
+    refuse_oversize_upload(body.size)
+    await service.check_storage(org_id, staged.bytes_in_progress(org_id) + body.size)
+    upload = staged.start(
+        org_id, user_upload_owner(user["id"]), body.filename, body.size, body.mime_type
+    )
+    return StagedUploadResponse.from_upload(upload)
+
+
+@router.put(
+    "/files/uploads/{upload_id}/parts/{index}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def upload_part(
+    upload_id: str,
+    index: int,
+    request: Request,
+    user: CurrentUser = Depends(get_current_user),
+    staged: StagedUploadService = Depends(get_staged_upload_service),
+) -> None:
+    """Store one part of an upload; the request body is the part's bytes."""
+    upload = staged.get(upload_id, UUID(user["org_id"]), user_upload_owner(user["id"]))
+    await staged.write_part(upload, index, request.stream())
+
+
+@router.post("/files/uploads/{upload_id}/complete", response_model=OrgFileResponse)
+async def complete_upload(
+    upload_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    service: OrgFileService = Depends(get_org_file_service),
+    staged: StagedUploadService = Depends(get_staged_upload_service),
+):
+    """Store an upload whose parts have all arrived as a file in the library."""
+    org_id = UUID(user["org_id"])
+    upload = staged.get(upload_id, org_id, user_upload_owner(user["id"]))
+    with staged.completed(upload) as stream:
+        resource = await service.upload_file(
+            organization_id=org_id,
+            file_content=stream,
+            file_size=upload.size,
+            mime_type=resolved_mime_type(upload.mime_type, upload.filename),
+            file_extension=file_extension(upload.filename),
+            display_name=upload.filename,
+        )
+    return OrgFileResponse.from_domain(resource, _API_BASE_URL)
+
+
+@router.delete(
+    "/files/uploads/{upload_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+async def abort_upload(
+    upload_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    staged: StagedUploadService = Depends(get_staged_upload_service),
+) -> None:
+    """Discard an upload in progress and the parts it received."""
+    staged.abort(staged.get(upload_id, UUID(user["org_id"]), user_upload_owner(user["id"])))
 
 
 @router.post("/files/{file_id}/replace", response_model=OrgFileResponse)

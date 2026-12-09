@@ -8,6 +8,7 @@ import { Step } from '@/entities/workflow';
 import { AlertTriangle, ChevronDown, ChevronRight, HelpCircle } from 'lucide-react';
 import HttpHeadersEditor from '@/features/step-config/HttpHeadersEditor';
 import { MappableParameterField } from '@/features/step-config/MappableParameterField';
+import { companionParameters, followOntoForm } from '@/features/step-config/MappableParameterField/companions';
 import type { PropertySchema } from '@/features/step-config/MappableParameterField/types';
 import { usePromptSystemOverride } from '@/features/step-config/usePromptSystemOverride';
 import { MappingSummary } from '@/features/step-config/sections/MappingSummary';
@@ -222,13 +223,16 @@ export function WorkflowStepConfig({
     }
   };
 
-  const handleParameterChange = (key: string, value: any) => {    setParameters({ ...parameters, [key]: value });
+  const handleParameterChange = (key: string, value: any) => {
+    setParameters((prev: Record<string, any>) => ({ ...prev, [key]: value }));
   };
 
-  const handleParameterMappingChange = (key: string, mapping: any | null) => {    if (mapping === null) {
+  const handleParameterMappingChange = (key: string, mapping: any | null) => {
+    const companions = companionParameters(paramSchema?.properties?.[key] as ParamConfig | undefined);
+    if (mapping === null) {
       const newMappings = { ...inputMappings };
       delete newMappings[key];
-      setInputMappings(newMappings);
+      setInputMappings(followOntoForm(newMappings, companions, null));
     } else {
       const newMappings = { ...inputMappings, [key]: mapping };
 
@@ -247,7 +251,7 @@ export function WorkflowStepConfig({
           }
         }
       }
-      setInputMappings(newMappings);
+      setInputMappings(followOntoForm(newMappings, companions, mapping));
     }
   };
 

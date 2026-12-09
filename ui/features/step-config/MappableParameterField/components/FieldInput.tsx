@@ -2,14 +2,15 @@
 
 'use client';
 
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { UserFilePicker } from '@/features/files';
 import { ColorPickerModal } from './ColorPickerModal';
 import { KeyValueEditor } from './KeyValueEditor';
 import { OMIT_SENTINEL } from '@/shared/lib/constants';
+import { STEP_CONFIG_DEFAULTS } from '@/shared/defaults';
 import type { PropertySchema } from '../types';
 
-export type FieldInputSize = 'default' | 'compact';
+export type FieldInputSize = 'default' | 'compact' | 'form';
 
 export type FieldInputMediaHint = 'image' | 'video' | 'audio' | 'all';
 
@@ -30,11 +31,14 @@ interface FieldInputProps {
   required?: boolean;
   /** Key-value keys holding a stored secret the viewer cannot read. */
   configuredKeys?: string[];
+  /** Focus the text, number or textarea input on mount. */
+  autoFocus?: boolean;
 }
 
 const CLASSES: Record<FieldInputSize, {
   input: string;
   inputMono: string;
+  jsonTextarea: string;
   textareaDefaultRows: number;
   checkboxSpan: string;
   checkboxLabel: string;
@@ -42,6 +46,7 @@ const CLASSES: Record<FieldInputSize, {
   default: {
     input: 'flex-1 min-w-0 w-full p-2 border rounded text-sm',
     inputMono: 'flex-1 min-w-0 w-full p-2 border rounded font-mono text-sm',
+    jsonTextarea: 'w-full p-2 border rounded font-mono text-sm',
     textareaDefaultRows: 3,
     checkboxSpan: 'text-sm text-secondary',
     checkboxLabel: 'flex items-center gap-2 flex-1 min-w-0',
@@ -49,8 +54,17 @@ const CLASSES: Record<FieldInputSize, {
   compact: {
     input: 'w-full min-w-0 p-1.5 border rounded text-sm',
     inputMono: 'w-full min-w-0 p-1.5 border rounded font-mono text-xs',
+    jsonTextarea: 'w-full p-2 border rounded font-mono text-sm',
     textareaDefaultRows: 2,
     checkboxSpan: 'text-xs text-secondary',
+    checkboxLabel: 'flex items-center gap-2 min-w-0',
+  },
+  form: {
+    input: 'form-input',
+    inputMono: 'form-input font-mono text-sm',
+    jsonTextarea: 'form-input font-mono text-sm',
+    textareaDefaultRows: 4,
+    checkboxSpan: 'text-sm text-secondary',
     checkboxLabel: 'flex items-center gap-2 min-w-0',
   },
 };
@@ -87,7 +101,7 @@ function ObjectJsonTextarea({
 }: {
   value: any;
   onChange: (next: any) => void;
-  classes: { inputMono: string; textareaDefaultRows: number };
+  classes: { jsonTextarea: string; textareaDefaultRows: number };
 }) {
   const externalText = React.useMemo(() => {
     if (value && typeof value === 'object') return JSON.stringify(value, null, 2);
@@ -137,7 +151,7 @@ function ObjectJsonTextarea({
             setParseError(true);
           }
         }}
-        className={`w-full p-2 border rounded font-mono text-sm${parseError ? ' border-danger' : ''}`}
+        className={`${classes.jsonTextarea}${parseError ? ' border-danger' : ''}`}
         rows={classes.textareaDefaultRows}
         placeholder={'{"key": "value"}'}
         spellCheck={false}
@@ -169,8 +183,10 @@ export function FieldInput({
   label,
   required,
   configuredKeys,
+  autoFocus,
 }: FieldInputProps) {
   const classes = CLASSES[size];
+  const suggestionsId = useId();
   const hasEnum = schema.enum && schema.enum.length > 0;
   const isNumeric = schema.type === 'number' || schema.type === 'integer';
   const [sentinelWarning, setSentinelWarning] = React.useState(false);
@@ -248,6 +264,17 @@ export function FieldInput({
     );
   }
 
+  // Untyped (oneOf / anyOf) field holding structured data, e.g. message content blocks.
+  if (!schema.type && value && typeof value === 'object') {
+    return (
+      <ObjectJsonTextarea
+        value={value}
+        onChange={onChange}
+        classes={classes}
+      />
+    );
+  }
+
   if (isNumeric) {
     const displayValue = value === '' ? '' : (value ?? schema.default ?? '');
     return (
@@ -264,6 +291,8 @@ export function FieldInput({
         min={schema.minimum}
         max={schema.maximum}
         className={classes.input}
+        placeholder={schema.ui?.placeholder}
+        autoFocus={autoFocus}
       />
     );
   }
@@ -281,24 +310,60 @@ export function FieldInput({
   if (schema.format === 'uri') {
     const mediaTypeFilter = uriMediaHint ?? inferUriMediaHint(paramKey, schema.title);
     return (
-      <UserFilePicker
-        value={value ?? schema.default ?? ''}
-        onChange={onChange}
-        mediaTypeFilter={mediaTypeFilter}
-        placeholder={schema.ui?.placeholder || schema.description || 'Enter URL or select file...'}
-      />
+      <div className="param-field-input-wrap">
+        <UserFilePicker
+          value={value ?? schema.default ?? ''}
+          onChange={onChange}
+          mediaTypeFilter={mediaTypeFilter}
+          placeholder={schema.ui?.placeholder || schema.description || STEP_CONFIG_DEFAULTS.fileLinkPlaceholder}
+        />
+      </div>
     );
   }
 
-  if (schema.ui?.widget === 'textarea' || schema.format === 'textarea') {
+  if (schema.ui?.widget === 'combobox') {
+    return (
+      <div className="param-field-input-wrap">
+        <input
+          type="text"
+          list={suggestionsId}
+          value={value ?? schema.default ?? ''}
+          onChange={(e) => guardedOnChange(e.target.value)}
+          className={classes.input}
+          placeholder={schema.ui?.placeholder || schema.description}
+          autoFocus={autoFocus}
+        />
+        <datalist id={suggestionsId}>
+          {(schema.ui?.suggestions ?? []).map((suggestion) => {
+            const option = typeof suggestion === 'string' ? { value: suggestion } : suggestion;
+            return (
+              <option key={option.value} value={option.value}>
+                {option.label ?? option.value}
+              </option>
+            );
+          })}
+        </datalist>
+        {sentinelWarning && (
+          <p className="text-xs text-danger mt-1">
+            {`"${OMIT_SENTINEL}" is a reserved word and cannot be used as a value.`}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  if (schema.ui?.widget === 'textarea' || schema.format === 'textarea' || schema.format === 'json') {
+    const isJson = schema.format === 'json';
     return (
       <div className="param-field-input-wrap">
         <textarea
           value={value ?? schema.default ?? ''}
           onChange={(e) => guardedOnChange(e.target.value)}
-          className={classes.input}
+          className={isJson ? classes.inputMono : classes.input}
           rows={schema.ui?.rows ?? classes.textareaDefaultRows}
           placeholder={schema.ui?.placeholder}
+          spellCheck={isJson ? false : undefined}
+          autoFocus={autoFocus}
         />
         {sentinelWarning && (
           <p className="text-xs text-danger mt-1">
@@ -319,6 +384,7 @@ export function FieldInput({
         maxLength={schema.maxLength}
         className={classes.input}
         placeholder={schema.ui?.placeholder || schema.description}
+        autoFocus={autoFocus}
       />
       {sentinelWarning && (
         <p className="text-xs text-danger mt-1">

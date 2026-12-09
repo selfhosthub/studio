@@ -3,25 +3,33 @@
 'use client';
 
 import React from 'react';
+import { UserFilePicker } from '@/features/files';
 import type { FormFieldConfig } from '@/entities/workflow';
 
 interface Props {
   config: FormFieldConfig;
   value: unknown;
-  onChange: (next: File | null) => void;
+  onChange: (next: string) => void;
   error?: string;
 }
 
-export function FileField({ config, onChange, error }: Props) {
-  const errorClass = error ? ' border-danger' : '';
-  const accept = config.acceptedFileTypes?.join(',');
+type MediaType = 'all' | 'image' | 'video' | 'audio';
+
+// Picker filter from the first accepted MIME pattern, e.g. image/* -> image.
+function mediaTypeFrom(accepted: string[] | undefined | null): MediaType {
+  const media = accepted?.[0]?.split('/')[0];
+  return media === 'image' || media === 'video' || media === 'audio' ? media : 'all';
+}
+
+export function FileField({ config, value, onChange, error }: Props) {
   return (
-    <input
-      type="file"
-      className={`form-input${errorClass}`}
-      accept={accept}
-      required={config.required}
-      onChange={(e) => onChange(e.target.files?.[0] ?? null)}
-    />
+    <div className={error ? 'border border-danger rounded' : undefined}>
+      <UserFilePicker
+        value={typeof value === 'string' ? value : ''}
+        onChange={onChange}
+        mediaTypeFilter={mediaTypeFrom(config.acceptedFileTypes)}
+        placeholder={config.placeholder || undefined}
+      />
+    </div>
   );
 }

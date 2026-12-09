@@ -63,6 +63,10 @@ class OrgFileService:
                 organization_id, QuotaName.STORAGE_MB, additional=file_size
             )
 
+    async def check_storage(self, organization_id: uuid.UUID, additional_bytes: int) -> None:
+        """Raise when this many more bytes would pass the organization's storage quota."""
+        await self._check_storage(organization_id, additional_bytes)
+
     # -- Resource CRUD / query operations --
 
     async def register_resource(

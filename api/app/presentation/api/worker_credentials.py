@@ -5,10 +5,10 @@ import logging
 import mimetypes
 from datetime import datetime, timedelta, UTC
 from io import BytesIO
-from typing import Any, Dict, Optional
+from typing import Any, BinaryIO, Dict, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 import httpx
@@ -25,7 +25,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.infrastructure.persistence.database import get_db_session_service
 from app.infrastructure.repositories.step_execution_repository import SQLAlchemyStepExecutionRepository
 from app.application.services.audit_service import AuditService
-from app.presentation.api.uploads import spooled_upload
+from app.application.services.staged_upload_service import StagedUploadService
+from app.presentation.api.uploads import (
+    StagedUploadResponse,
+    StartUploadRequest,
+    get_staged_upload_service,
+    refuse_oversize_upload,
+    spooled_upload,
+)
 from app.presentation.api.dependencies import (
     get_audit_service,
     get_org_file_service_bypass,
@@ -568,18 +575,17 @@ async def register_worker_local_file(
     )
 
 
-@router.post("/files/upload", response_model=FileUploadResponse, status_code=status.HTTP_201_CREATED)
-async def upload_file_for_worker(
-    file: UploadFile = File(...),
-    thumbnail: Optional[UploadFile] = File(None),
-    filename: Optional[str] = Form(None),
-    job_id: Optional[str] = Form(None),
-    worker: WorkerIdentity = Depends(require_worker),
-    service: OrgFileService = Depends(get_org_file_service_bypass),
-    session: AsyncSession = Depends(get_db_session_service),
+async def _store_step_output(
+    job: QueuedJob,
+    session: AsyncSession,
+    service: OrgFileService,
+    display_name: str,
+    declared_mime_type: Optional[str],
+    file_stream: BinaryIO,
+    file_size: int,
+    thumbnail: Optional[UploadFile],
 ) -> FileUploadResponse:
-    """Store a worker-uploaded file as an OrgFile."""
-    job = await _worker_job(worker, job_id, session)
+    """Store a worker's file as an output of the step its job runs."""
     assert job.instance_id is not None
 
     step_key = job.input_data.get("step_id") if job.input_data else None
@@ -595,22 +601,17 @@ async def upload_file_for_worker(
     job_execution_id = step_execution.id if step_execution else None
     instance_step_id = None
 
-    display_name = filename or file.filename or "worker_output"
-
     file_extension = ""
     ext_index = display_name.rfind(".")
     if ext_index != -1:
         file_extension = display_name[ext_index:]
 
-    raw_content_type = file.content_type
     mime_type: str
-    if not raw_content_type or raw_content_type == "application/octet-stream":
+    if not declared_mime_type or declared_mime_type == "application/octet-stream":
         guessed, _encoding = mimetypes.guess_type(display_name)
         mime_type = guessed or "application/octet-stream"
     else:
-        mime_type = str(raw_content_type)
-
-    file_stream, file_size = spooled_upload(file)
+        mime_type = str(declared_mime_type)
 
     thumbnail_io = None
     if thumbnail is not None:
@@ -644,6 +645,127 @@ async def upload_file_for_worker(
     logger.info(f"File uploaded: step={step_key} job={str(job.id)[:8]} size={file_size} resource={str(resource.id)[:8]}")
 
     return FileUploadResponse(resource_id=str(resource.id), virtual_path=virtual_path)
+
+
+@router.post("/files/upload", response_model=FileUploadResponse, status_code=status.HTTP_201_CREATED)
+async def upload_file_for_worker(
+    file: UploadFile = File(...),
+    thumbnail: Optional[UploadFile] = File(None),
+    filename: Optional[str] = Form(None),
+    job_id: Optional[str] = Form(None),
+    worker: WorkerIdentity = Depends(require_worker),
+    service: OrgFileService = Depends(get_org_file_service_bypass),
+    session: AsyncSession = Depends(get_db_session_service),
+) -> FileUploadResponse:
+    """Store a worker-uploaded file as an OrgFile."""
+    job = await _worker_job(worker, job_id, session)
+    file_stream, file_size = spooled_upload(file)
+    return await _store_step_output(
+        job,
+        session,
+        service,
+        display_name=filename or file.filename or "worker_output",
+        declared_mime_type=file.content_type,
+        file_stream=file_stream,
+        file_size=file_size,
+        thumbnail=thumbnail,
+    )
+
+
+class WorkerStartUploadRequest(StartUploadRequest):
+    """A file a worker is about to send in parts, and the job it belongs to."""
+
+    job_id: Optional[str] = None
+
+
+def _job_owner(job: QueuedJob) -> str:
+    """Who an upload in parts belongs to."""
+    return f"job:{job.id}"
+
+
+@router.post(
+    "/files/uploads",
+    response_model=StagedUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def start_upload_for_worker(
+    body: WorkerStartUploadRequest,
+    worker: WorkerIdentity = Depends(require_worker),
+    session: AsyncSession = Depends(get_db_session_service),
+    staged: StagedUploadService = Depends(get_staged_upload_service),
+) -> StagedUploadResponse:
+    """Open an upload that arrives in parts, for an output too large for one request."""
+    job = await _worker_job(worker, body.job_id, session)
+    refuse_oversize_upload(body.size)
+    upload = staged.start(
+        job.organization_id, _job_owner(job), body.filename, body.size
+    )
+    return StagedUploadResponse.from_upload(upload)
+
+
+@router.put(
+    "/files/uploads/{upload_id}/parts/{index}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def upload_part_for_worker(
+    upload_id: str,
+    index: int,
+    request: Request,
+    job_id: Optional[str] = Query(None),
+    worker: WorkerIdentity = Depends(require_worker),
+    session: AsyncSession = Depends(get_db_session_service),
+    staged: StagedUploadService = Depends(get_staged_upload_service),
+) -> None:
+    """Store one part of a job's upload; the request body is the part's bytes."""
+    job = await _worker_job(worker, job_id, session)
+    upload = staged.get(upload_id, job.organization_id, _job_owner(job))
+    await staged.write_part(upload, index, request.stream())
+
+
+@router.post(
+    "/files/uploads/{upload_id}/complete",
+    response_model=FileUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def complete_upload_for_worker(
+    upload_id: str,
+    thumbnail: Optional[UploadFile] = File(None),
+    filename: Optional[str] = Form(None),
+    job_id: Optional[str] = Form(None),
+    worker: WorkerIdentity = Depends(require_worker),
+    service: OrgFileService = Depends(get_org_file_service_bypass),
+    session: AsyncSession = Depends(get_db_session_service),
+    staged: StagedUploadService = Depends(get_staged_upload_service),
+) -> FileUploadResponse:
+    """Store an upload whose parts have all arrived as an output of the job's step."""
+    job = await _worker_job(worker, job_id, session)
+    upload = staged.get(upload_id, job.organization_id, _job_owner(job))
+    with staged.completed(upload) as stream:
+        return await _store_step_output(
+            job,
+            session,
+            service,
+            display_name=filename or upload.filename,
+            declared_mime_type=upload.mime_type,
+            file_stream=stream,
+            file_size=upload.size,
+            thumbnail=thumbnail,
+        )
+
+
+@router.delete(
+    "/files/uploads/{upload_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+async def abort_upload_for_worker(
+    upload_id: str,
+    job_id: Optional[str] = Query(None),
+    worker: WorkerIdentity = Depends(require_worker),
+    session: AsyncSession = Depends(get_db_session_service),
+    staged: StagedUploadService = Depends(get_staged_upload_service),
+) -> None:
+    """Discard a job's upload in progress and the parts it received."""
+    job = await _worker_job(worker, job_id, session)
+    staged.abort(staged.get(upload_id, job.organization_id, _job_owner(job)))
 
 
 @router.get("/files/{file_id}/download")

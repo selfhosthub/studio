@@ -14,6 +14,10 @@ import httpx
 from studio_workers.settings import settings
 from studio_workers.engines.video.settings import settings as video_settings
 from studio_workers.utils.internal_auth import internal_request_auth
+from studio_workers.utils.media_download import (
+    translate_to_internal_endpoint,
+    translate_url_for_docker,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -25,47 +29,6 @@ def create_http_client(
     timeout: float = settings.HTTP_VIDEO_DOWNLOAD_TIMEOUT_S,
 ) -> httpx.Client:
     return httpx.Client(timeout=timeout, follow_redirects=True)
-
-
-def translate_url_for_docker(url: str) -> str:
-    """Rewrite localhost URLs to host.docker.internal so worker containers can reach host API."""
-    import re
-
-    # Worker runs in Docker where localhost = the container itself; host.docker.internal
-    # resolves to the host machine where the API actually listens.
-    pattern = r"^(https?://)(?:localhost|127\.0\.0\.1)(:\d+)?(/.*)?$"
-    match = re.match(pattern, url)
-
-    if match:
-        scheme = match.group(1)
-        port = match.group(2) or ""
-        path = match.group(3) or ""
-        translated = f"{scheme}host.docker.internal{port}{path}"
-        logger.debug(f"Translated URL for Docker: {url} -> {translated}")
-        return translated
-
-    return url
-
-
-def translate_to_internal_endpoint(url: str) -> tuple:
-    """Public file URLs (user JWT) -> internal endpoint (worker JWT).
-
-    Returns (translated_url, is_internal). is_internal=True means add the worker JWT and job_id.
-    """
-    import re
-
-    pattern = r"^(.*)/api/v1/files/([a-f0-9-]+)/download(.*)$"
-    match = re.match(pattern, url, re.IGNORECASE)
-
-    if match:
-        base = match.group(1)
-        file_id = match.group(2)
-        suffix = match.group(3)
-        internal_url = f"{base}/api/v1/internal/files/{file_id}/download{suffix}"
-        logger.debug(f"Translated to internal endpoint: {url} -> {internal_url}")
-        return internal_url, True
-
-    return url, False
 
 
 MAX_DOWNLOAD_SIZE_MB = settings.MAX_DOWNLOAD_SIZE_MB

@@ -12,10 +12,12 @@ from app.config.queues import allowed_queues
 from app.infrastructure.security.worker_enrollment_store import (
     create_join_token,
     decide_enrollment_request,
+    declared_service_queues,
     list_enrollment_requests,
     list_enrollments,
     list_join_tokens,
     revoke_enrollment,
+    revoke_join_token,
 )
 from app.presentation.api.dependencies import (
     CurrentUser,
@@ -28,12 +30,31 @@ from app.presentation.api.models.worker import (
     JoinTokenCreateRequest,
     JoinTokenCreateResponse,
     JoinTokenResponse,
+    QueueOptionsResponse,
     WorkerEnrollmentResponse,
 )
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+@router.get(
+    "/workers/queue-options",
+    response_model=QueueOptionsResponse,
+    summary="List queues a worker credential may name",
+    description="The allowed queues, and those the installed services declare. Super-admin only.",
+)
+async def get_queue_options(
+    user: CurrentUser = Depends(get_current_user),
+    _: None = Depends(require_super_admin),
+) -> QueueOptionsResponse:
+    allowed = allowed_queues()
+    declared = await declared_service_queues()
+    return QueueOptionsResponse(
+        queues=sorted(allowed),
+        installed=[q for q in declared if q in allowed],
+    )
 
 
 @router.post(
@@ -87,6 +108,26 @@ async def get_join_tokens(
     _: None = Depends(require_super_admin),
 ) -> List[JoinTokenResponse]:
     return [JoinTokenResponse(**row) for row in await list_join_tokens()]
+
+
+@router.delete(
+    "/workers/join-tokens/{token_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Revoke a worker join token",
+    description="Remove a join token no worker has used, so it can no longer enroll one. Super-admin only.",
+)
+async def revoke_token(
+    token_id: UUID,
+    user: CurrentUser = Depends(get_current_user),
+    _: None = Depends(require_super_admin),
+) -> None:
+    """404 if the join token does not exist or was already used."""
+    if not await revoke_join_token(token_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Join token not found or already used.",
+        )
+    logger.info(f"Join token revoked: {token_id}")
 
 
 @router.get(

@@ -3,7 +3,7 @@
 import { FormFieldConfig, FormFieldType } from "@/entities/workflow";
 import { OrgFile } from "@/shared/types/api";
 import { OutputViewConfig } from "@/shared/ui";
-import { GroupedResources } from "../types";
+import { GroupedResources, Job } from "../types";
 
 /** Normalize API snake_case form-field config into the camelCase shape the UI consumes. */
 export function normalizeConfig(config: any): FormFieldConfig {
@@ -230,6 +230,32 @@ export function calculateDuration(startedAt: string | null, completedAt: string 
   if (minutes > 0) parts.push(`${minutes}m`);
   if (seconds > 0 || parts.length === 0) parts.push(`${seconds}s`);
   return parts.join(" ");
+}
+
+/** Iterations a step runs, or null when it does not iterate; countPlanned reads the planned requests first. */
+export function resolveIterationCount(
+  stepJobs: Job[],
+  stepResources: OrgFile[],
+  countPlanned: boolean
+): number | null {
+  if (countPlanned) {
+    const planned = stepJobs.find((j) => j.iteration_requests && j.iteration_requests.length > 0);
+    if (planned?.iteration_requests) return planned.iteration_requests.length;
+  }
+
+  const counted = stepJobs.find((j) => j.execution_data?.iteration_count);
+  const recorded = counted ? Number(counted.execution_data?.iteration_count) : 0;
+  if (recorded) return recorded;
+
+  const maxIterIndex = stepResources.reduce((max: number, r: OrgFile) => {
+    const idx = r.metadata?.iteration_index;
+    return typeof idx === "number" ? Math.max(max, idx) : max;
+  }, -1);
+  if (maxIterIndex >= 0) return maxIterIndex + 1;
+
+  if (stepJobs.length > 1) return stepJobs.length;
+
+  return null;
 }
 
 /**

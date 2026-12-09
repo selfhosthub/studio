@@ -14,6 +14,10 @@ import httpx
 
 from studio_workers.utils import WorkerBase, create_job_client
 from studio_workers.utils.file_upload_client import FileUploadClient
+from studio_workers.utils.media_download import (
+    translate_to_internal_endpoint,
+    translate_url_for_docker,
+)
 from studio_workers.utils.result_publisher import ResultPublisher
 from studio_workers.utils.error_codes import (
     classify_error_code,
@@ -113,10 +117,6 @@ def _get_model(variant: str):
 
 def _download_audio_ref(url: str) -> str:
     """Download a remote audio reference URL to a local temp file (caller cleans up)."""
-    from studio_workers.engines.video.common import (
-        translate_url_for_docker,
-        translate_to_internal_endpoint,
-    )
     from studio_workers.utils.internal_auth import internal_request_auth
     from studio_workers.utils.security import validate_url_scheme
 

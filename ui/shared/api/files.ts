@@ -157,12 +157,98 @@ export async function replaceFile(fileId: string, file: File): Promise<FileResou
   return apiRequest<FileResource>(`/files/${fileId}/replace`, { method: 'POST', body: formData });
 }
 
-export async function uploadFiles(files: File | File[]): Promise<FileResource[]> {
-  const formData = new FormData();
-  for (const file of Array.isArray(files) ? files : [files]) {
-    formData.append('files', file);
+/** Files larger than this are sent in parts; smaller ones share multipart requests up to this total. */
+export const CHUNKED_UPLOAD_THRESHOLD = 50 * 1024 * 1024;
+
+const PART_ATTEMPTS = 3;
+const PART_RETRY_PAUSE_MS = 500;
+
+interface StartedUpload {
+  upload_id: string;
+  part_size: number;
+  part_count: number;
+}
+
+/** Send one part, trying up to PART_ATTEMPTS times. */
+async function sendPart(uploadId: string, index: number, part: Blob): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await apiRequest(`/files/uploads/${uploadId}/parts/${index}`, {
+        method: 'PUT',
+        body: part,
+        headers: { 'Content-Type': 'application/octet-stream' },
+      });
+      return;
+    } catch (err) {
+      if (attempt === PART_ATTEMPTS) throw err;
+      await new Promise((resolve) => setTimeout(resolve, PART_RETRY_PAUSE_MS));
+    }
   }
-  return apiRequest<FileResource[]>('/files/upload', { method: 'POST', body: formData });
+}
+
+/** Send one file in parts and finish it on the route completePath builds. */
+async function uploadInParts(file: File, completePath: (uploadId: string) => string): Promise<FileResource> {
+  const upload = await apiRequest<StartedUpload>('/files/uploads', {
+    method: 'POST',
+    body: JSON.stringify({ filename: file.name, size: file.size, mime_type: file.type }),
+  });
+  try {
+    for (let index = 0; index < upload.part_count; index++) {
+      await sendPart(upload.upload_id, index, file.slice(index * upload.part_size, (index + 1) * upload.part_size));
+    }
+    return await apiRequest<FileResource>(completePath(upload.upload_id), { method: 'POST' });
+  } catch (err) {
+    await apiRequest(`/files/uploads/${upload.upload_id}`, { method: 'DELETE' }).catch(() => undefined);
+    throw err;
+  }
+}
+
+/** Upload files in input order: small ones batched as multipart, large ones in parts. */
+async function uploadBySize(
+  files: File[],
+  multipartPath: string,
+  completePath: (uploadId: string) => string,
+): Promise<FileResource[]> {
+  const batches: number[][] = [];
+  const large: number[] = [];
+  let batchBytes = 0;
+  files.forEach((file, index) => {
+    if (file.size > CHUNKED_UPLOAD_THRESHOLD) {
+      large.push(index);
+      return;
+    }
+    if (batches.length === 0 || batchBytes + file.size > CHUNKED_UPLOAD_THRESHOLD) {
+      batches.push([]);
+      batchBytes = 0;
+    }
+    batches[batches.length - 1].push(index);
+    batchBytes += file.size;
+  });
+  if (files.length === 0) batches.push([]);
+
+  const results: FileResource[] = new Array(files.length);
+  for (const batch of batches) {
+    const formData = new FormData();
+    for (const index of batch) {
+      formData.append('files', files[index]);
+    }
+    const stored = await apiRequest<FileResource[]>(multipartPath, { method: 'POST', body: formData });
+    batch.forEach((index, position) => {
+      results[index] = stored[position];
+    });
+  }
+  for (const index of large) {
+    results[index] = await uploadInParts(files[index], completePath);
+  }
+  return results;
+}
+
+export async function uploadFiles(files: File | File[]): Promise<FileResource[]> {
+  return uploadBySize(
+    Array.isArray(files) ? files : [files],
+    '/files/upload',
+    (uploadId) => `/files/uploads/${uploadId}/complete`,
+  );
 }
 
 /** Legacy single-file alias for uploadFiles. */
@@ -172,14 +258,8 @@ export async function uploadFile(file: File): Promise<FileResource> {
 }
 
 export async function uploadFilesToStep(instanceId: string, stepId: string, files: File[]): Promise<FileResource[]> {
-  const formData = new FormData();
-  for (const file of files) {
-    formData.append('files', file);
-  }
-  return apiRequest<FileResource[]>(
-    `/instances/${instanceId}/step_executions/${stepId}/upload`,
-    { method: 'POST', body: formData },
-  );
+  const stepPath = `/instances/${instanceId}/step_executions/${stepId}`;
+  return uploadBySize(files, `${stepPath}/upload`, (uploadId) => `${stepPath}/uploads/${uploadId}/complete`);
 }
 
 export async function addFilesFromLibraryToStep(

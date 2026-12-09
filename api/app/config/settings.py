@@ -74,6 +74,10 @@ class Settings(BaseSettings):
     WORKSPACE_ROOT: Optional[str] = Field(default=None)
     # Largest request body the API accepts, in megabytes.
     MAX_UPLOAD_SIZE_MB: int = Field(default=1024, ge=1)
+    # Size of each part of an upload sent in parts, in megabytes.
+    UPLOAD_PART_SIZE_MB: int = Field(default=50, ge=1)
+    # Hours an unfinished upload in parts is kept after its last part.
+    UPLOAD_SESSION_TTL_HOURS: int = Field(default=24, ge=1)
 
     # ── Logging ──────────────────────────────────────────────────────────
 

@@ -29,6 +29,7 @@ from app.infrastructure.persistence.models import (
     ProviderModel,
     ProviderServiceModel,
     UserModel,
+    WorkerEnrollmentModel,
     WorkerModel,
     WorkflowModel,
 )
@@ -374,6 +375,15 @@ class SystemHealthService:
     # Worker stats
     # ------------------------------------------------------------------
 
+    async def _enrollments_by_id(self, ids: set[UUID]) -> Dict[UUID, Any]:
+        """The enrollment credentials with these ids, keyed by id."""
+        if not ids:
+            return {}
+        result = await self._session.execute(
+            select(WorkerEnrollmentModel).where(WorkerEnrollmentModel.id.in_(ids))
+        )
+        return {e.id: e for e in result.scalars().all()}
+
     async def get_worker_stats(self) -> Dict[str, Any]:
         """Get worker heartbeat status from database."""
         db = self._session
@@ -387,12 +397,25 @@ class SystemHealthService:
             )
             result = await db.execute(select(WorkerModel))
             all_workers = result.scalars().all()
+            enrollments = await self._enrollments_by_id(
+                {w.enrollment_id for w in all_workers if w.enrollment_id}
+            )
 
             for worker in all_workers:
                 is_online = worker.last_heartbeat and worker.last_heartbeat > cutoff
+                enrollment = (
+                    enrollments.get(worker.enrollment_id)
+                    if worker.enrollment_id
+                    else None
+                )
                 base = {
                     "worker_id": str(worker.id),
                     "name": worker.name,
+                    "enrollment_id": (
+                        str(worker.enrollment_id) if worker.enrollment_id else None
+                    ),
+                    "enrollment_label": enrollment.label if enrollment else None,
+                    "enrollment_revoked": bool(enrollment and enrollment.revoked_at),
                     "worker_status": (
                         worker.status.value if worker.status else "unknown"
                     ),

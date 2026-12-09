@@ -7,6 +7,7 @@ export {
   detectOutputView,
   calculateDuration,
   groupResourcesByIteration,
+  resolveIterationCount,
   getFilename,
 } from './helpers';
 

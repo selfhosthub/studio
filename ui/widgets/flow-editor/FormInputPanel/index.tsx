@@ -8,6 +8,7 @@ import { WorkflowFormSchema, FormField } from '@/entities/workflow';
 import { useFormInputState, normalizeFormFieldConfig, getFormFieldSizeClass } from './hooks/useFormInputState';
 import { useFormValidation } from './hooks/useFormValidation';
 import { FormFieldPreview } from './components/FormFieldPreview';
+import { companionFieldKeys } from '@/features/form-field-renderer';
 
 interface FormInputPanelProps {
   formSchema: WorkflowFormSchema;
@@ -36,8 +37,12 @@ export default function FormInputPanel({
     }
   };
 
-  // Group fields by step for better organization
-  const fieldsByStep = formSchema.fields.reduce((acc, field) => {
+  // Group fields by step; a field another field's widget draws gets no row of its own
+  const companionKeys = companionFieldKeys(formSchema.fields);
+  const drawnFields = formSchema.fields.filter(
+    (field) => !companionKeys.has(`${field.step_id}.${field.parameter_key}`)
+  );
+  const fieldsByStep = drawnFields.reduce((acc, field) => {
     const stepName = field.step_name;
     if (!acc[stepName]) {
       acc[stepName] = [];
@@ -101,6 +106,8 @@ export default function FormInputPanel({
                             value={formValues[key] ?? ''}
                             error={error}
                             onChange={updateValue}
+                            formValues={formValues}
+                            fields={formSchema.fields}
                           />
                           {config.fieldType !== 'checkbox' && config.description && (
                             <p className="mt-1 text-xs text-secondary">

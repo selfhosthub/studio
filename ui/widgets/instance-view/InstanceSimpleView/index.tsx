@@ -23,6 +23,7 @@ import { InstanceStatus, OrgFile } from "@/shared/types/api";
 import { STORAGE_KEYS } from "@/shared/lib/constants";
 import { INSTANCE_DEFAULTS } from "@/shared/defaults";
 import MediaViewerModal from "../MediaViewerModal";
+import { companionFieldKeys } from "@/features/form-field-renderer";
 
 // Extracted modules
 import { InstanceSimpleViewProps, Job, WorkflowStep, SelectedItem } from "./types";
@@ -251,7 +252,9 @@ export default function InstanceSimpleView({
     }
   };
 
-  const formFieldCount = formSchema?.fields?.length || 0;
+  // A field another field's widget draws is not counted on its own.
+  const formFields = formSchema?.fields ?? [];
+  const formFieldCount = formFields.length - companionFieldKeys(formFields).size;
   const hasInputs =
     formFieldCount > 0 || (instance.input_data && Object.keys(instance.input_data).length > 0);
 

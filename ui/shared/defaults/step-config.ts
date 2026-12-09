@@ -29,6 +29,14 @@ export interface StepConfigDefaults {
   parameterSectionTitle: string;
   /** Placeholder for an empty prompt variable field. */
   emptyPromptVariablePlaceholder: string;
+  /** Placeholder for a tags field whose schema names none. */
+  tagsPlaceholder: string;
+  /** Width the size picker shows when the step holds none and the schema names none. */
+  resolutionWidth: number;
+  /** Height the size picker shows when the step holds none. */
+  resolutionHeight: number;
+  /** Placeholder for a link-or-file field whose schema names none. */
+  fileLinkPlaceholder: string;
 }
 
 export const STEP_CONFIG_DEFAULTS: StepConfigDefaults = {
@@ -40,4 +48,8 @@ export const STEP_CONFIG_DEFAULTS: StepConfigDefaults = {
   completionMode: 'get',
   parameterSectionTitle: 'Service Parameters',
   emptyPromptVariablePlaceholder: '(empty)',
+  tagsPlaceholder: 'Type and press Enter to add',
+  resolutionWidth: 1920,
+  resolutionHeight: 1080,
+  fileLinkPlaceholder: 'Enter URL or select file...',
 };

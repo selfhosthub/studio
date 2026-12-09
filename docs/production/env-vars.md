@@ -134,7 +134,9 @@ Replica counts. Read from `.env` and used to render `docker-compose.override.yml
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `SHS_WORKSPACE_ROOT` | `/workspace` | Container-side workspace path. Hardcoded to `/workspace` in Docker compose. Set to an absolute host path for native (non-Docker) workers. |
-| `SHS_MAX_UPLOAD_SIZE_MB` | `1024` | Largest request body the API accepts, in MB. Larger uploads, from users or workers, get 413. A Cloudflare tunnel caps bodies at 100 MB on its own. |
+| `SHS_MAX_UPLOAD_SIZE_MB` | `1024` | Largest file the API accepts, in MB, and the largest single request body. Larger uploads, from users or workers, get 413. The nginx in the core and full images applies no limit of its own. |
+| `SHS_UPLOAD_PART_SIZE_MB` | `50` | Size of each part when a file is uploaded in parts, in MB. The browser and workers send a file over 50 MB in parts, one request per part, so each request stays under a proxy's body cap (a Cloudflare tunnel caps a request at 100 MB). |
+| `SHS_UPLOAD_SESSION_TTL_HOURS` | `24` | Hours an unfinished upload in parts is kept after its last part, before its parts are deleted. |
 | `SHS_WORKSPACE_HOST` | `~/.studio` | Host-side directory mounted as `/workspace` in Docker. Required. |
 | `SHS_STORAGE_BACKEND` | `local` | Storage backend. Currently only `local`. |
 | `SHS_COMFYUI_URL` | `""` | ComfyUI server URL. Required when running ComfyUI workers. |
@@ -443,6 +445,7 @@ Precedence: **process env > `workers/envs/.env.dev` > `workers/envs/.env.local` 
 | `SHS_SUBPROCESS_TIMEOUT_S` | 10 | Generic subprocess timeout - encoder detection, etc. |
 | `SHS_TRANSFER_CHUNK_SIZE` | 8388608 | Transfer worker chunk size (8 MiB). |
 | `SHS_TRANSFER_TIMEOUT_S` | 3600 | Max transfer runtime (seconds). |
+| `SHS_UPLOAD_IN_PARTS_ABOVE_MB` | 50 | A worker output larger than this, in MB, is uploaded in parts. |
 | `SHS_REGISTRATION_RETRY_INTERVAL` | 30 | Seconds between re-registration attempts after session loss. |
 | `SHS_TOKEN_CACHE_MAX_SIZE` | 100 | |
 | `SHS_TOKEN_CACHE_TTL` | 300 | Token cache TTL (seconds). |

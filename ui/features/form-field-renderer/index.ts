@@ -1,7 +1,7 @@
 // ui/features/form-field-renderer/index.ts
 
-export { FormFieldRenderer } from './FormFieldRenderer';
-export type { FormFieldRendererProps } from './FormFieldRenderer';
+export { FormFieldRenderer, companionFieldKeys, drawsFromSchema, schemaPropsFor } from './FormFieldRenderer';
+export type { FormFieldRendererProps, FormFieldContext, SchemaFormField } from './FormFieldRenderer';
 export {
   isRequiredValueMissing,
   collectMissingRequiredFields,

@@ -5,15 +5,21 @@
 import { useCallback, useEffect, useState } from 'react';
 import { KeyRound, Trash2 } from 'lucide-react';
 import {
+  getJoinTokens,
+  getQueueOptions,
   getWorkerEnrollments,
   mintJoinToken,
+  revokeJoinToken,
   revokeWorkerEnrollment,
+  type JoinToken,
   type MintedJoinToken,
+  type QueueOptions,
   type WorkerEnrollment,
 } from '@/shared/api';
 import { ResourceTable } from '@/shared/ui';
 import { useConfirm } from '@/shared/ui/ConfirmDialog';
 import { WorkerEnrollmentRequests } from './WorkerEnrollmentRequests';
+import { QueueTagsInput } from './QueueTagsInput';
 import { formatDate } from '@/shared/lib/dateFormatter';
 
 const DEFAULT_TTL_SECONDS = 900;
@@ -27,6 +33,12 @@ function formatWhen(value: string | null): string {
   return formatDate(value);
 }
 
+// Join tokens no worker has used and that have not expired
+function openJoinTokens(tokens: JoinToken[]): JoinToken[] {
+  const now = Date.now();
+  return tokens.filter((t) => !t.used_at && new Date(t.expires_at).getTime() > now);
+}
+
 interface WorkerEnrollmentPanelProps {
   // New identity on each page refresh; reloads the credentials and the requests below.
   refreshSignal?: unknown;
@@ -34,8 +46,10 @@ interface WorkerEnrollmentPanelProps {
 
 export function WorkerEnrollmentPanel({ refreshSignal }: WorkerEnrollmentPanelProps) {
   const [enrollments, setEnrollments] = useState<WorkerEnrollment[]>([]);
+  const [joinTokens, setJoinTokens] = useState<JoinToken[]>([]);
   const [label, setLabel] = useState('');
-  const [queues, setQueues] = useState('');
+  const [queues, setQueues] = useState<string[]>([]);
+  const [queueOptions, setQueueOptions] = useState<QueueOptions>({ queues: [], installed: [] });
   const [minted, setMinted] = useState<MintedJoinToken | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,7 +57,9 @@ export function WorkerEnrollmentPanel({ refreshSignal }: WorkerEnrollmentPanelPr
 
   const refresh = useCallback(async () => {
     try {
-      setEnrollments(await getWorkerEnrollments());
+      const [credentials, tokens] = await Promise.all([getWorkerEnrollments(), getJoinTokens()]);
+      setEnrollments(credentials);
+      setJoinTokens(openJoinTokens(tokens));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load enrollments');
     }
@@ -53,18 +69,25 @@ export function WorkerEnrollmentPanel({ refreshSignal }: WorkerEnrollmentPanelPr
     void (async () => { await refresh(); })();
   }, [refresh, refreshSignal]);
 
+  useEffect(() => {
+    void (async () => {
+      try {
+        setQueueOptions(await getQueueOptions());
+      } catch {
+        setQueueOptions({ queues: [], installed: [] });
+      }
+    })();
+  }, [refreshSignal]);
+
   const handleMint = async () => {
     setBusy(true);
     setError(null);
     setMinted(null);
     try {
-      const parsed = queues
-        .split(',')
-        .map((q) => q.trim())
-        .filter(Boolean);
-      setMinted(await mintJoinToken(label, parsed, DEFAULT_TTL_SECONDS));
+      setMinted(await mintJoinToken(label, queues, DEFAULT_TTL_SECONDS));
       setLabel('');
-      setQueues('');
+      setQueues([]);
+      await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not mint a join token');
     } finally {
@@ -86,6 +109,24 @@ export function WorkerEnrollmentPanel({ refreshSignal }: WorkerEnrollmentPanelPr
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not revoke the credential');
+    }
+  };
+
+  const handleRevokeJoinToken = async (token: JoinToken) => {
+    const confirmed = await confirm({
+      title: 'Revoke join token',
+      message: `Revoke the join token for "${token.label}"? It can no longer enroll a worker.`,
+      confirmLabel: 'Revoke',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+    setError(null);
+    try {
+      await revokeJoinToken(token.id);
+      setMinted((shown) => (shown?.id === token.id ? null : shown));
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not revoke the join token');
     }
   };
 
@@ -117,12 +158,14 @@ export function WorkerEnrollmentPanel({ refreshSignal }: WorkerEnrollmentPanelPr
             value={label}
             onChange={(e) => setLabel(e.target.value)}
           />
-          <input
-            className="input"
-            placeholder="Queues, comma separated"
-            aria-label="Queues"
+          <QueueTagsInput
             value={queues}
-            onChange={(e) => setQueues(e.target.value)}
+            onChange={setQueues}
+            suggestions={[
+              ...queueOptions.installed,
+              ...queueOptions.queues.filter((q) => !queueOptions.installed.includes(q)),
+            ]}
+            installed={queueOptions.installed}
           />
           <button
             type="button"
@@ -142,6 +185,30 @@ export function WorkerEnrollmentPanel({ refreshSignal }: WorkerEnrollmentPanelPr
             <code className="block break-all text-sm">
               studio-workers enroll --join-token {minted.token}
             </code>
+          </div>
+        )}
+
+        {joinTokens.length > 0 && (
+          <div className="mb-6">
+            <p className="infra-card-title mb-2">Join tokens waiting for a worker</p>
+            <ul className="space-y-1">
+              {joinTokens.map((token) => (
+                <li key={token.id} className="flex items-center justify-between gap-3 text-sm">
+                  <span>
+                    <span className="text-primary">{token.label}</span>{' '}
+                    <span className="text-muted">{formatQueues(token.queues)}, expires {formatWhen(token.expires_at)}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="link-danger text-sm"
+                    aria-label={`Revoke join token ${token.label}`}
+                    onClick={() => void handleRevokeJoinToken(token)}
+                  >
+                    Revoke
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 

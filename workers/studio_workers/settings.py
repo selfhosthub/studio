@@ -139,6 +139,8 @@ class SharedSettings(BaseSettings):
     # ── Transfer ─────────────────────────────────────────────────────────
     TRANSFER_CHUNK_SIZE: int = 8 * 1024 * 1024
     TRANSFER_TIMEOUT_S: int = 3600
+    # A file larger than this many megabytes is uploaded in parts.
+    UPLOAD_IN_PARTS_ABOVE_MB: int = 50
 
     # ── Worker Management ────────────────────────────────────────────────
     REGISTRATION_RETRY_INTERVAL: int = 30

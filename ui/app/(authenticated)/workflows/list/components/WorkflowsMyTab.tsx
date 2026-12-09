@@ -152,12 +152,14 @@ export function WorkflowsMyTab({
             </ActionButton>
           )}
           {w.can_be_deleted === false ? (
-            <ActionButton
-              variant="warning"
-              onClick={() => onArchive(w)}
-            >
-              Archive
-            </ActionButton>
+            w.status !== 'archived' && (
+              <ActionButton
+                variant="warning"
+                onClick={() => onArchive(w)}
+              >
+                Archive
+              </ActionButton>
+            )
           ) : (
             <ActionButton
               variant="destructive"
