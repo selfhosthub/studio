@@ -140,6 +140,7 @@ MAINTENANCE_ALLOWED_PATHS = {
     "/api/v1/public/branding",
     "/api/v1/public/avatars",
     "/api/v1/public/assets",
+    "/api/v1/public/files",
     "/api/v1/infrastructure/health/maintenance",  # Admin can check/toggle
     "/api/v1/infrastructure/health/maintenance/enable",
     "/api/v1/infrastructure/health/maintenance/disable",

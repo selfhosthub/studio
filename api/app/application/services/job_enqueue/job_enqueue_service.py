@@ -43,6 +43,7 @@ from app.application.services.job_enqueue.http_request_builder import (
 )
 from app.application.services.job_enqueue.parameter_resolution import (
     collapse_file_source_to_local_path,
+    leaves_studio,
     resolve_step_parameters,
 )
 from app.application.services.job_enqueue.step_readiness import (
@@ -570,6 +571,7 @@ class JobEnqueueService:
                 org_id=str(organization_id),
                 instance_id=str(instance_id),
                 expand_groups=not endpoint.local_worker,
+                sign_file_links=leaves_studio(endpoint),
             )
             resolved_params = collapse_file_source_to_local_path(
                 resolved_params, endpoint.parameter_mapping

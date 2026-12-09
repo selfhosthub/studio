@@ -16,13 +16,19 @@ from pydantic import BaseModel, Field
 from app.application.services.public_content_service import PublicContentService
 from app.config.settings import settings
 from app.infrastructure.maintenance import state as maintenance_state
-from app.infrastructure.security.asset_signing import verify_asset
+from app.infrastructure.security.asset_signing import verify_asset, verify_file
+from app.application.interfaces import EntityNotFoundError
+from app.domain.instance.models import RUNNING_STATUSES
+from app.domain.instance.repository import InstanceRepository
+from app.application.services.org_file import OrgFileService
 from app.application.services.billing_account_service import BillingAccountService
 from app.application.services.account_email_service import AccountEmailService
 from app.presentation.api.abuse_guard import AbuseGuard, get_abuse_guard
 from app.application.services.contact_message_service import ContactMessageService
 from app.presentation.api.dependencies import (
     get_account_email_service,
+    get_instance_repository_bypass,
+    get_org_file_service_bypass,
     get_contact_message_service,
     get_billing_account_service_bypass,
     get_public_content_service,
@@ -72,21 +78,42 @@ async def get_avatar(org_id: UUID, filename: str) -> FileResponse:
     )
 
 
+_SIGNED_LINK_REFUSED = "Invalid or expired signature"
+
+
+async def _require_live_run(
+    org_id: UUID, run: UUID, instances: InstanceRepository
+) -> None:
+    """Refuse a signed link whose run is not this organization's or has finished."""
+    instance = await instances.get_by_id(run)
+    if (
+        instance is None
+        or instance.organization_id != org_id
+        or instance.status not in RUNNING_STATUSES
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=_SIGNED_LINK_REFUSED
+        )
+
+
 @router.get("/assets/{org_id}/{rel_path:path}")
 async def get_signed_asset(
     org_id: UUID,
     rel_path: str,
     exp: int = Query(...),
+    run: UUID = Query(...),
     sig: str = Query(...),
+    instances: InstanceRepository = Depends(get_instance_repository_bypass),
 ) -> FileResponse:
-    """Serve a workspace asset for external provider fetches. HMAC-signed + expiring, org-scoped."""
+    """Serve a workspace asset for external provider fetches. HMAC-signed, expiring, org-scoped, live for its run only."""
     if ".." in rel_path or rel_path.startswith("/"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
 
-    if not verify_asset(str(org_id), rel_path, exp, sig):
+    if not verify_asset(str(org_id), rel_path, exp, str(run), sig):
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or expired signature"
+            status_code=status.HTTP_403_FORBIDDEN, detail=_SIGNED_LINK_REFUSED
         )
+    await _require_live_run(org_id, run, instances)
 
     if not settings.WORKSPACE_ROOT:
         raise HTTPException(
@@ -104,6 +131,42 @@ async def get_signed_asset(
     return FileResponse(
         path=str(asset_path),  # codeql[py/path-injection]
         media_type=media_type,
+        headers={
+            "Content-Disposition": "inline",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get("/files/{org_id}/{file_id}")
+async def get_signed_file(
+    org_id: UUID,
+    file_id: UUID,
+    exp: int = Query(...),
+    run: UUID = Query(...),
+    sig: str = Query(...),
+    instances: InstanceRepository = Depends(get_instance_repository_bypass),
+    files: OrgFileService = Depends(get_org_file_service_bypass),
+) -> FileResponse:
+    """Serve one of the organization's files by id for external provider fetches. HMAC-signed, expiring, org-scoped, live for its run only."""
+    if not verify_file(str(org_id), str(file_id), exp, str(run), sig):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=_SIGNED_LINK_REFUSED
+        )
+    await _require_live_run(org_id, run, instances)
+
+    try:
+        file_path, mime_type = await files.get_resource_file_path(
+            file_id, organization_id=org_id
+        )
+    except EntityNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    if not file_path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+
+    return FileResponse(
+        path=str(file_path),
+        media_type=mime_type or "application/octet-stream",
         headers={
             "Content-Disposition": "inline",
             "X-Content-Type-Options": "nosniff",

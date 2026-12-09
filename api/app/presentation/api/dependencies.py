@@ -407,6 +407,13 @@ async def get_instance_repository(
     yield SQLAlchemyInstanceRepository(session)
 
 
+async def get_instance_repository_bypass(
+    session: AsyncSession = Depends(get_db_session_service),
+) -> AsyncGenerator[InstanceRepository, None]:
+    """Service posture. For the signed public file links, which carry no user; the signature names the org."""
+    yield SQLAlchemyInstanceRepository(session)
+
+
 async def get_step_execution_repository(
     session: AsyncSession = Depends(get_db_session_rls),
 ) -> AsyncGenerator[StepExecutionRepository, None]:

@@ -27,6 +27,7 @@ from app.application.services.job_enqueue.http_request_builder import (
     try_build_http_request,
 )
 from app.application.services.job_enqueue.parameter_resolution import (
+    leaves_studio,
     resolve_step_parameters,
 )
 from app.application.services.job_enqueue.variable_resolver import VariableResolver
@@ -438,6 +439,7 @@ class IterationJobEnqueuer:
                         org_id=str(organization_id),
                         instance_id=str(instance_id),
                         expand_groups=not endpoint.local_worker,
+                        sign_file_links=leaves_studio(endpoint),
                     )
                 )
 
@@ -650,6 +652,7 @@ class IterationJobEnqueuer:
                     org_id=str(organization_id),
                     instance_id=str(instance_id),
                     expand_groups=not endpoint.local_worker,
+                    sign_file_links=leaves_studio(endpoint),
                 )
             )
 
