@@ -64,7 +64,7 @@ Variables that have no defaults and must be present before startup.
 | `SHS_DATABASE_URL` | - | Full PostgreSQL URL (`postgresql+asyncpg://user:pass@host:port/db`). Required. |
 | `POSTGRES_USER` | `postgres` | PostgreSQL superuser name. |
 | `POSTGRES_PASSWORD` | - | PostgreSQL superuser password. Required. |
-| `POSTGRES_PORT` | `5432` | Host port for postgres container. |
+| `POSTGRES_PORT` | `5432` | Host port for the postgres container, published on 127.0.0.1 only. |
 
 > `POSTGRES_DB` is hardcoded as `selfhost_studio` in `docker-compose.yml` and is not configurable.
 
