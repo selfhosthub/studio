@@ -109,6 +109,12 @@ async def claim_job(
             f"Allowed queues: {queue_labels}",
         )
 
+    # A paused worker stays registered but is offered no work.
+    if worker.paused:
+        raise HTTPException(
+            status_code=status.HTTP_204_NO_CONTENT, detail="Worker is paused"
+        )
+
     logger.info(f"Worker {worker_id} claiming job from queue: {queue_name}")
 
     job = await repo.claim_next_pending_by_queue_name(

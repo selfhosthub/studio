@@ -74,7 +74,7 @@ export function ConfirmDialog({
           transition
           onKeyDown={handleKeyDown}
           data-testid="confirm-dialog"
-          className={`flex ${DIALOG_PANEL_HEIGHT_CLASS} max-w-md w-full flex-col bg-card rounded-lg shadow-xl transition duration-200 ease-out data-[closed]:opacity-0 data-[closed]:scale-95`}
+          className={`flex ${DIALOG_PANEL_HEIGHT_CLASS} max-w-md w-full flex-col bg-card text-primary rounded-lg shadow-xl transition duration-200 ease-out data-[closed]:opacity-0 data-[closed]:scale-95`}
         >
           <div data-testid="confirm-dialog-body" className={`p-6 flex gap-4 min-h-0 ${DIALOG_SCROLL_CLASS}`}>
             {cautious && (

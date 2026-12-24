@@ -265,7 +265,13 @@ function InfrastructureContent() {
               {data.activeTab === 'queue' && <QueueTabPanel health={data.health} />}
               {data.activeTab === 'workers' && (
                 <>
-                  <WorkersTabPanel health={data.health} onDeregister={data.handleDeregisterWorker} onRevokeAccess={data.handleRevokeWorkerAccess} />
+                  <WorkersTabPanel
+                    health={data.health}
+                    onPause={data.handlePauseWorker}
+                    onResume={data.handleResumeWorker}
+                    onUpdateQueues={data.handleUpdateWorkerQueues}
+                    onRevokeAccess={data.handleRevokeWorkerAccess}
+                  />
                   <WorkerEnrollmentPanel refreshSignal={data.health} />
                 </>
               )}

@@ -1,11 +1,12 @@
 # api/app/infrastructure/security/worker_enrollment_store.py
 
-"""Postgres-backed storage for worker join tokens and enrollment credentials.
+"""Postgres-backed storage for worker enrollment credentials, requests and pauses.
 
-Every read that also marks a row (consume, touch) is a single UPDATE ...
+Every read that also marks a row (claim, touch) is a single UPDATE ...
 RETURNING, so two workers presenting the same token cannot both win.
 """
 
+import json
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -17,113 +18,22 @@ from app.infrastructure.persistence.database import db
 from app.infrastructure.security.worker_enrollment import (
     hash_secret,
     mint_credential,
-    mint_join_token,
     mint_poll_token,
 )
 
 logger = logging.getLogger(__name__)
 
 
-async def create_join_token(
-    label: str,
-    queues: List[str],
-    ttl_seconds: int,
-    created_by: Optional[uuid.UUID],
-) -> Dict[str, Any]:
-    """Mint a join token. The plaintext is returned here and never stored."""
-    token = mint_join_token()
-    expires_at = datetime.now(UTC) + timedelta(seconds=ttl_seconds)
-    async with db.get_session_factory()() as session:
-        result = await session.execute(
-            text(
-                "INSERT INTO worker_join_tokens "
-                "(id, token_hash, label, queues, created_by, expires_at, created_at) "
-                "VALUES (:id, :h, :label, :queues, :by, :exp, now()) "
-                "RETURNING id, expires_at"
-            ),
-            {
-                "id": uuid.uuid4(),
-                "h": hash_secret(token),
-                "label": label,
-                "queues": queues,
-                "by": created_by,
-                "exp": expires_at,
-            },
-        )
-        row = result.one()
-        # Expired tokens have no value and no audit meaning; drop them on write.
-        await session.execute(
-            text("DELETE FROM worker_join_tokens WHERE expires_at < now() AND used_at IS NULL")
-        )
-        await session.commit()
-    return {"id": row[0], "token": token, "expires_at": row[1]}
-
-
-async def consume_join_token(token: str) -> Optional[Dict[str, Any]]:
-    """Claim an unused, unexpired token. Returns its id and queue scope, or None."""
-    async with db.get_session_factory()() as session:
-        result = await session.execute(
-            text(
-                "UPDATE worker_join_tokens SET used_at = now() "
-                "WHERE token_hash = :h AND used_at IS NULL AND expires_at > now() "
-                "RETURNING id, label, queues"
-            ),
-            {"h": hash_secret(token)},
-        )
-        row = result.fetchone()
-        await session.commit()
-    if not row:
-        return None
-    return {"id": row[0], "label": row[1], "queues": list(row[2] or [])}
-
-
-async def list_join_tokens() -> List[Dict[str, Any]]:
-    """Outstanding tokens. The plaintext is unrecoverable, so it is never listed."""
-    async with db.get_session_factory()() as session:
-        result = await session.execute(
-            text(
-                "SELECT id, label, queues, expires_at, used_at, created_at "
-                "FROM worker_join_tokens ORDER BY created_at DESC"
-            )
-        )
-        return [
-            {
-                "id": r[0],
-                "label": r[1],
-                "queues": list(r[2] or []),
-                "expires_at": r[3],
-                "used_at": r[4],
-                "created_at": r[5],
-            }
-            for r in result.fetchall()
-        ]
-
-
-async def revoke_join_token(token_id: uuid.UUID) -> bool:
-    """Delete an unused join token. Returns False if it does not exist or was already used."""
-    async with db.get_session_factory()() as session:
-        result = await session.execute(
-            text(
-                "DELETE FROM worker_join_tokens "
-                "WHERE id = :id AND used_at IS NULL RETURNING id"
-            ),
-            {"id": token_id},
-        )
-        row = result.fetchone()
-        await session.commit()
-    return row is not None
-
-
 async def _insert_enrollment(
-    session: Any, label: str, queues: List[str], join_token_id: Optional[uuid.UUID]
+    session: Any, label: str, queues: List[str], requested_queues: List[str]
 ) -> Dict[str, Any]:
     """Insert a credential row on an open session; the plaintext is returned only."""
     credential = mint_credential()
     result = await session.execute(
         text(
             "INSERT INTO worker_enrollments "
-            "(id, credential_hash, label, queues, join_token_id, created_at) "
-            "VALUES (:id, :h, :label, :queues, :jt, now()) "
+            "(id, credential_hash, label, queues, requested_queues, created_at) "
+            "VALUES (:id, :h, :label, :queues, :requested, now()) "
             "RETURNING id"
         ),
         {
@@ -131,20 +41,10 @@ async def _insert_enrollment(
             "h": hash_secret(credential),
             "label": label,
             "queues": queues,
-            "jt": join_token_id,
+            "requested": requested_queues,
         },
     )
     return {"id": result.one()[0], "credential": credential}
-
-
-async def create_enrollment(
-    label: str, queues: List[str], join_token_id: Optional[uuid.UUID]
-) -> Dict[str, Any]:
-    """Issue the per-worker credential. The plaintext is returned here only."""
-    async with db.get_session_factory()() as session:
-        created = await _insert_enrollment(session, label, queues, join_token_id)
-        await session.commit()
-    return created
 
 
 async def resolve_enrollment(credential: str) -> Optional[Dict[str, Any]]:
@@ -157,7 +57,7 @@ async def resolve_enrollment(credential: str) -> Optional[Dict[str, Any]]:
     async with db.get_session_factory()() as session:
         result = await session.execute(
             text(
-                "SELECT id, label, queues FROM worker_enrollments "
+                "SELECT id, label, queues, requested_queues FROM worker_enrollments "
                 "WHERE credential_hash = :h AND revoked_at IS NULL"
             ),
             {"h": hash_secret(credential)},
@@ -165,20 +65,74 @@ async def resolve_enrollment(credential: str) -> Optional[Dict[str, Any]]:
         row = result.fetchone()
     if not row:
         return None
-    return {"id": row[0], "label": row[1], "queues": list(row[2] or [])}
+    return {
+        "id": row[0],
+        "label": row[1],
+        "queues": list(row[2] or []),
+        "requested_queues": list(row[3] or []),
+    }
 
 
-async def enrollment_is_live(enrollment_id: uuid.UUID) -> bool:
-    """True while the enrollment exists and is not revoked."""
+async def live_enrollment_queues(enrollment_id: uuid.UUID) -> Optional[List[str]]:
+    """The granted queues while the enrollment exists and is not revoked; None otherwise."""
     async with db.get_session_factory()() as session:
         result = await session.execute(
             text(
-                "SELECT 1 FROM worker_enrollments "
+                "SELECT queues FROM worker_enrollments "
                 "WHERE id = :id AND revoked_at IS NULL"
             ),
             {"id": enrollment_id},
         )
-        return result.fetchone() is not None
+        row = result.fetchone()
+    return list(row[0] or []) if row else None
+
+
+async def set_enrollment_queues(
+    enrollment_id: uuid.UUID, queues: List[str]
+) -> Optional[Dict[str, Any]]:
+    """Grant a live credential a new queue scope; None if it is missing or revoked."""
+    async with db.get_session_factory()() as session:
+        result = await session.execute(
+            text(
+                "UPDATE worker_enrollments SET queues = :queues "
+                "WHERE id = :id AND revoked_at IS NULL "
+                "RETURNING id, label, queues, requested_queues"
+            ),
+            {"id": enrollment_id, "queues": queues},
+        )
+        row = result.fetchone()
+        await session.commit()
+    if not row:
+        return None
+    return {
+        "id": row[0],
+        "label": row[1],
+        "queues": list(row[2] or []),
+        "requested_queues": list(row[3] or []),
+    }
+
+
+async def get_enrollment(enrollment_id: uuid.UUID) -> Optional[Dict[str, Any]]:
+    async with db.get_session_factory()() as session:
+        result = await session.execute(
+            text(
+                "SELECT id, label, queues, requested_queues, revoked_at, "
+                "last_used_at, created_at FROM worker_enrollments WHERE id = :id"
+            ),
+            {"id": enrollment_id},
+        )
+        row = result.fetchone()
+    if not row:
+        return None
+    return {
+        "id": row[0],
+        "label": row[1],
+        "queues": list(row[2] or []),
+        "requested_queues": list(row[3] or []),
+        "revoked_at": row[4],
+        "last_used_at": row[5],
+        "created_at": row[6],
+    }
 
 
 async def touch_enrollment(enrollment_id: uuid.UUID) -> None:
@@ -195,8 +149,8 @@ async def list_enrollments() -> List[Dict[str, Any]]:
     async with db.get_session_factory()() as session:
         result = await session.execute(
             text(
-                "SELECT id, label, queues, revoked_at, last_used_at, created_at "
-                "FROM worker_enrollments ORDER BY created_at DESC"
+                "SELECT id, label, queues, revoked_at, last_used_at, created_at, "
+                "requested_queues FROM worker_enrollments ORDER BY created_at DESC"
             )
         )
         return [
@@ -207,6 +161,7 @@ async def list_enrollments() -> List[Dict[str, Any]]:
                 "revoked_at": r[3],
                 "last_used_at": r[4],
                 "created_at": r[5],
+                "requested_queues": list(r[6] or []),
             }
             for r in result.fetchall()
         ]
@@ -243,7 +198,7 @@ REQUEST_RETENTION = timedelta(days=7)
 
 _REQUEST_COLUMNS = (
     "id, name, hostname, ip_address, queues, status, enrollment_id, "
-    "decided_by, decided_at, created_at"
+    "decided_by, decided_at, created_at, requested_queues, resources"
 )
 
 
@@ -259,6 +214,8 @@ def _request_row(r: Any) -> Dict[str, Any]:
         "decided_by": r[7],
         "decided_at": r[8],
         "created_at": r[9],
+        "requested_queues": list(r[10] or []),
+        "resources": dict(r[11] or {}),
     }
 
 
@@ -267,6 +224,7 @@ async def create_enrollment_request(
     hostname: Optional[str],
     ip_address: Optional[str],
     queues: List[str],
+    resources: Optional[Dict[str, Any]] = None,
 ) -> Optional[Dict[str, Any]]:
     """File a pending request; returns its id and poll token, or None when the pending list is full."""
     poll_token = mint_poll_token()
@@ -289,8 +247,10 @@ async def create_enrollment_request(
         result = await session.execute(
             text(
                 "INSERT INTO worker_enrollment_requests "
-                "(id, poll_token_hash, name, hostname, ip_address, queues, status, created_at) "
-                "VALUES (:id, :h, :name, :host, :ip, :queues, 'pending', now()) "
+                "(id, poll_token_hash, name, hostname, ip_address, queues, "
+                "requested_queues, resources, status, created_at) "
+                "VALUES (:id, :h, :name, :host, :ip, :queues, :queues, "
+                "CAST(:resources AS jsonb), 'pending', now()) "
                 "RETURNING id"
             ),
             {
@@ -300,6 +260,7 @@ async def create_enrollment_request(
                 "host": hostname,
                 "ip": ip_address,
                 "queues": queues,
+                "resources": json.dumps(resources or {}),
             },
         )
         row = result.one()
@@ -357,14 +318,14 @@ async def poll_enrollment_request(
                 text(
                     "UPDATE worker_enrollment_requests SET status = 'claimed' "
                     "WHERE id = :id AND poll_token_hash = :h AND status = 'approved' "
-                    "RETURNING name, queues"
+                    "RETURNING name, queues, requested_queues"
                 ),
                 {"id": request_id, "h": hash_secret(poll_token)},
             )
         ).fetchone()
         if claimed:
             created = await _insert_enrollment(
-                session, claimed[0], list(claimed[1] or []), None
+                session, claimed[0], list(claimed[1] or []), list(claimed[2] or [])
             )
             await session.execute(
                 text(
@@ -403,3 +364,44 @@ async def declared_service_queues() -> List[str]:
             )
         )
         return sorted(q for (q,) in result.fetchall() if q)
+
+
+def pause_key(enrollment_id: Optional[uuid.UUID], hostname: Optional[str], worker_id: uuid.UUID) -> str:
+    """The identity a pause holds on: the credential, else the host, else the worker row."""
+    if enrollment_id:
+        return f"enrollment:{enrollment_id}"
+    if hostname:
+        return f"host:{hostname}"
+    return f"worker:{worker_id}"
+
+
+async def pause_worker(key: str, created_by: Optional[uuid.UUID]) -> None:
+    async with db.get_session_factory()() as session:
+        await session.execute(
+            text(
+                "INSERT INTO worker_pauses (key, created_by, created_at) "
+                "VALUES (:key, :by, now()) ON CONFLICT (key) DO NOTHING"
+            ),
+            {"key": key, "by": created_by},
+        )
+        await session.commit()
+
+
+async def resume_worker(key: str) -> None:
+    async with db.get_session_factory()() as session:
+        await session.execute(text("DELETE FROM worker_pauses WHERE key = :key"), {"key": key})
+        await session.commit()
+
+
+async def is_paused(key: str) -> bool:
+    async with db.get_session_factory()() as session:
+        result = await session.execute(
+            text("SELECT 1 FROM worker_pauses WHERE key = :key"), {"key": key}
+        )
+        return result.fetchone() is not None
+
+
+async def paused_keys() -> set[str]:
+    async with db.get_session_factory()() as session:
+        result = await session.execute(text("SELECT key FROM worker_pauses"))
+        return {k for (k,) in result.fetchall()}

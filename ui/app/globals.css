@@ -2212,12 +2212,12 @@ div:has(> img[style*="position:absolute"]) {
 
 /* The page narrows beside the setup panel instead of sitting under it */
 @media (min-width: 768px) {
-  body.setup-dock-tab main {
+  body.has-setup-dock-tab main {
     padding-right: 2.75rem;
   }
 }
 @media (min-width: 1024px) {
-  body.setup-dock-open main {
+  body.has-setup-dock-open main {
     padding-right: 25.5rem;
   }
 }

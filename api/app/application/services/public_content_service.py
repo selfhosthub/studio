@@ -64,8 +64,6 @@ class PublicContentService:
             "tagline": branding.get("tagline"),
             "hero_gradient_start": branding.get("hero_gradient_start"),
             "hero_gradient_end": branding.get("hero_gradient_end"),
-            "header_background": branding.get("header_background"),
-            "header_text": branding.get("header_text"),
             "section_background": branding.get("section_background"),
             "organization_id": org.id,
             "organization_slug": org.slug,

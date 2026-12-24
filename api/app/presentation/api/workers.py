@@ -7,7 +7,7 @@ import logging
 from typing import Union
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Path, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Path, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,10 +20,10 @@ from app.config.settings import settings
 from app.infrastructure.security.worker_bootstrap import bootstrap_token_matches
 from app.infrastructure.security.worker_enrollment import looks_like_credential
 from app.infrastructure.security.worker_enrollment_store import (
-    consume_join_token,
-    create_enrollment,
     create_enrollment_request,
-    enrollment_is_live,
+    is_paused,
+    live_enrollment_queues,
+    pause_key,
     poll_enrollment_request,
     resolve_enrollment,
     touch_enrollment,
@@ -41,52 +41,17 @@ from app.presentation.api.models.worker import (
     EnrollmentRequestPollResponse,
     WorkerEnrollmentPendingResponse,
     WorkerDeregistrationResponse,
-    WorkerEnrollRequest,
-    WorkerEnrollResponse,
     WorkerHeartbeatRequest,
     WorkerHeartbeatResponse,
     WorkerRegistrationRequest,
     WorkerRegistrationResponse,
 )
 from app.infrastructure.errors import safe_error_message
+from app.presentation.websockets.rate_limit import extract_client_ip
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-
-
-@router.post(
-    "/enroll",
-    response_model=WorkerEnrollResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Exchange a join token for a worker credential",
-    description="""
-    One-time enrollment. A super admin mints a join token and hands it to the
-    worker's operator; the worker exchanges it here for a long-lived, revocable
-    credential scoped to the token's queues.
-
-    The credential is returned once and never again: only its hash is stored.
-    """,
-)
-async def enroll_worker(request: WorkerEnrollRequest) -> WorkerEnrollResponse:
-    """401 if the token is unknown, already used, or expired."""
-    scope = await consume_join_token(request.join_token)
-    if scope is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Join token is unknown, already used, or expired.",
-        )
-
-    created = await create_enrollment(
-        label=request.label or scope["label"],
-        queues=scope["queues"],
-        join_token_id=scope["id"],
-    )
-    logger.info(
-        f"Worker enrolled: {request.label or scope['label']} "
-        f"(enrollment={created['id']}, queues={sorted(scope['queues'])})"
-    )
-    return WorkerEnrollResponse(credential=created["credential"], queues=scope["queues"])
 
 
 @router.post(
@@ -133,6 +98,7 @@ async def poll_enrollment(
 )
 async def register_worker(
     request: WorkerRegistrationRequest,
+    http_request: Request,
     service: QueueService = Depends(get_queue_service_bypass),
 ) -> Union[WorkerRegistrationResponse, JSONResponse]:
     """400 invalid secret/validation or out-of-set queue; 401 dead credential; 404 queue not found; 429 too many pending requests."""
@@ -157,23 +123,24 @@ async def register_worker(
     # the allowlist (compiled defaults union SHS_ALLOWED_QUEUES; ruling
     # 2026-08-03). Legacy workers send labels only; infer served queues as
     # the labels that are allowed queues, so capability tags never refuse.
-    if request.queues:
+    # A credential's scope narrows what the worker announced instead of
+    # refusing it, since the super admin may grant fewer queues than asked.
+    announced = list(request.queues) or [q for q in request.queue_labels if q in operator_allowed]
+    if enrollment is not None:
+        served_queues = [q for q in announced if q in allowed]
+    elif request.queues:
         refused = [q for q in request.queues if q not in allowed]
         if refused:
-            scope_note = (
-                "This credential is scoped to: "
-                f"{', '.join(sorted(enrollment['queues'])) or 'no queues'}."
-                if enrollment
-                else "The operator can widen it via SHS_ALLOWED_QUEUES."
-            )
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Queue(s) not in the allowed set: {', '.join(sorted(refused))}. "
-                + scope_note,
+                "The operator can widen it via SHS_ALLOWED_QUEUES.",
             )
         served_queues = request.queues
     else:
         served_queues = [q for q in request.queue_labels if q in allowed]
+    seen_ip = extract_client_ip(http_request)
+    seen_ip = None if seen_ip == "unknown" else seen_ip
     if enrollment is None and not bootstrap_token_matches(request.bootstrap_token):
         if not hmac.compare_digest(request.secret, settings.WORKER_SHARED_SECRET):
             raise HTTPException(
@@ -189,8 +156,9 @@ async def register_worker(
         pending = await create_enrollment_request(
             name=request.name,
             hostname=request.hostname,
-            ip_address=request.ip_address,
+            ip_address=seen_ip or request.ip_address,
             queues=list(served_queues),
+            resources=request.resources,
         )
         if pending is None:
             raise HTTPException(
@@ -199,7 +167,7 @@ async def register_worker(
             )
         logger.info(
             f"Worker enrollment requested: {request.name} "
-            f"(request={pending['id']}, hostname={request.hostname})"
+            f"(request={pending['id']}, hostname={request.hostname}, ip={seen_ip})"
         )
         return JSONResponse(
             status_code=status.HTTP_202_ACCEPTED,
@@ -220,9 +188,14 @@ async def register_worker(
             name=request.name,
             worker_version=request.worker_version,
             queue_id=request.queue_id,
-            capabilities={**request.capabilities, "queues": served_queues},
+            capabilities={
+                **request.capabilities,
+                "queues": served_queues,
+                "announced_queues": announced,
+                "resources": request.resources,
+            },
             queue_labels=labels,
-            ip_address=request.ip_address,
+            ip_address=seen_ip or request.ip_address,
             hostname=request.hostname,
             cpu_percent=request.cpu_percent,
             memory_percent=request.memory_percent,
@@ -234,17 +207,23 @@ async def register_worker(
             storage_mode=request.storage_mode,
             enrollment_id=enrollment["id"] if enrollment else None,
         )
+        paused = await is_paused(
+            pause_key(enrollment["id"] if enrollment else None, request.hostname, result.id)
+        )
         token = create_worker_token(
             worker_id=str(result.id),
             queue_labels=labels,
             capabilities=request.capabilities,
+            paused=paused,
         )
 
         logger.info(
             f"Worker registered: {result.name} (id={result.id}, "
-            f"ip={request.ip_address}, hostname={request.hostname})"
+            f"ip={seen_ip or request.ip_address}, hostname={request.hostname})"
         )
-        return WorkerRegistrationResponse(worker_id=result.id, token=token)
+        return WorkerRegistrationResponse(
+            worker_id=result.id, token=token, queues=list(served_queues), paused=paused
+        )
     except ValidationError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=safe_error_message(e))
     except EntityNotFoundError as e:
@@ -325,23 +304,31 @@ async def worker_heartbeat(
 
         token = None
         comfyui_catalog_hash = None
+        served: list[str] | None = None
+        paused = False
         if not is_deregistered:
             worker = await worker_repo.get_by_id(worker_id)
-            if worker and worker.enrollment_id and not await enrollment_is_live(
-                worker.enrollment_id
-            ):
-                await worker_repo.mark_workers_as_deregistered([worker.id])
-                is_deregistered = True
-                worker = None
+            if worker and worker.enrollment_id:
+                scope = await live_enrollment_queues(worker.enrollment_id)
+                if scope is None:
+                    await worker_repo.mark_workers_as_deregistered([worker.id])
+                    is_deregistered = True
+                    worker = None
+                else:
+                    worker = await _apply_enrollment_scope(worker_repo, worker, scope)
             if worker:
                 # Refresh tokens keep the served queues claim-authorized, same
                 # union as registration.
-                served = (worker.capabilities or {}).get("queues") or []
+                served = list((worker.capabilities or {}).get("queues") or [])
                 queue_labels = sorted(set(worker.queue_labels or []) | set(served))
+                paused = await is_paused(
+                    pause_key(worker.enrollment_id, worker.hostname, worker.id)
+                )
                 token = create_worker_token(
                     worker_id=str(worker.id),
                     queue_labels=queue_labels,
                     capabilities=worker.capabilities or {},
+                    paused=paused,
                 )
                 # comfyui workers get the catalog hash so they can flag a resync.
                 if any(label.startswith("comfyui") for label in queue_labels):
@@ -352,6 +339,8 @@ async def worker_heartbeat(
             deregistered=is_deregistered,
             token=token,
             comfyui_catalog_hash=comfyui_catalog_hash,
+            queues=served,
+            paused=paused,
         )
     except ValueError:
         raise HTTPException(
@@ -410,3 +399,17 @@ async def deregister_worker(
         )
     except EntityNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=safe_error_message(e))
+
+
+async def _apply_enrollment_scope(worker_repo: WorkerRepository, worker, scope: list[str]):
+    """Narrow an enrolled worker's served queues to its credential's current scope."""
+    caps = dict(worker.capabilities or {})
+    announced = caps.get("announced_queues") or caps.get("queues") or []
+    served = [q for q in announced if q in scope]
+    if served == list(caps.get("queues") or []):
+        return worker
+    caps["queues"] = served
+    tags = [q for q in (worker.queue_labels or []) if q not in allowed_queues()]
+    worker.capabilities = caps
+    worker.queue_labels = sorted(set(served) | set(tags))
+    return await worker_repo.update(worker)

@@ -179,6 +179,8 @@ async def update_plan(
         highlight=body.highlight,
         trial_days=body.trial_days,
         trial_days_set="trial_days" in body.model_fields_set,
+        kind=body.kind,
+        interval=body.interval,
     )
     await audit_billing(
         audit, user, AuditAction.UPDATE, ResourceType.BILLING_PLAN,

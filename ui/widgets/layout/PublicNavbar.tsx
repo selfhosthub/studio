@@ -13,7 +13,7 @@ const defaultPrimaryColor = '#3B82F6';
 
 async function getBranding() {
   const response = await serverFetch(`${API_VERSION}/public/branding`, {
-    next: { revalidate: 60 },
+    next: { revalidate: 60, tags: ['branding'] },
   } as RequestInit);
 
   if (response) {
@@ -62,7 +62,7 @@ export default async function PublicNavbar() {
                   className="h-8 md:h-10 w-auto"
                 />
               ) : shortName ? (
-                <span className="text-xl font-bold md:text-2xl text-info">
+                <span className="text-xl font-bold md:text-2xl text-primary">
                   {shortName}
                 </span>
               ) : null}
@@ -72,10 +72,10 @@ export default async function PublicNavbar() {
           {/* Right side */}
           <div className="flex items-center space-x-2 md:space-x-4">
             <NavPageLinks />
-            <DarkModeToggle />
+            <DarkModeToggle colorClass="text-primary" />
             <Link
               href="/login"
-              className="font-medium opacity-90 hover:opacity-100 transition-opacity text-info"
+              className="font-medium opacity-90 hover:opacity-100 transition-opacity text-primary"
             >
               Login
             </Link>

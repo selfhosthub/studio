@@ -25,8 +25,6 @@ export interface PublicBranding {
   tagline?: string;
   hero_gradient_start?: string;
   hero_gradient_end?: string;
-  header_background?: string;
-  header_text?: string;
   section_background?: string;
 }
 

@@ -66,6 +66,18 @@ export interface StorageStats {
   }>;
 }
 
+export interface WorkerGpu {
+  name?: string;
+  memory_mb?: number;
+}
+
+/** What a worker's machine reported having. */
+export interface WorkerResources {
+  cpu_cores?: number;
+  memory_total_mb?: number;
+  gpus?: WorkerGpu[];
+}
+
 export interface WorkerStats {
   heartbeat_timeout_minutes: number;
   total_registered: number;
@@ -77,6 +89,10 @@ export interface WorkerStats {
     enrollment_id?: string | null;
     enrollment_label?: string | null;
     enrollment_revoked?: boolean;
+    enrollment_queues?: string[];
+    enrollment_requested_queues?: string[];
+    paused?: boolean;
+    resources?: WorkerResources;
     status: string;
     ttl_seconds: number;
     queues?: string[];
@@ -174,6 +190,19 @@ export async function getWorkersHealth(): Promise<WorkerStats> {
 /** Removes the worker's row; a running worker registers again on its next heartbeat. */
 export async function deregisterWorker(workerId: string): Promise<{ status: string; message: string }> {
   return apiRequest<{ status: string; message: string }>(`/infrastructure/health/workers/${workerId}/deregister`, {
+    method: 'POST',
+  });
+}
+
+/** Holds a worker out of job claims; it stays registered, and the hold survives restarts. */
+export async function pauseWorker(workerId: string): Promise<{ worker_id: string; paused: boolean }> {
+  return apiRequest<{ worker_id: string; paused: boolean }>(`/infrastructure/health/workers/${workerId}/pause`, {
+    method: 'POST',
+  });
+}
+
+export async function resumeWorker(workerId: string): Promise<{ worker_id: string; paused: boolean }> {
+  return apiRequest<{ worker_id: string; paused: boolean }>(`/infrastructure/health/workers/${workerId}/resume`, {
     method: 'POST',
   });
 }
@@ -436,40 +465,14 @@ export async function getActorAuditHistory(
   );
 }
 
-export interface JoinToken {
-  id: string;
-  label: string;
-  queues: string[];
-  expires_at: string;
-  used_at: string | null;
-  created_at: string;
-}
-
-/** The plaintext token, returned once and never stored. */
-export interface MintedJoinToken {
-  id: string;
-  token: string;
-  expires_at: string;
-}
-
 export interface WorkerEnrollment {
   id: string;
   label: string;
   queues: string[];
+  requested_queues?: string[];
   revoked_at: string | null;
   last_used_at: string | null;
   created_at: string;
-}
-
-export async function mintJoinToken(
-  label: string,
-  queues: string[],
-  ttlSeconds: number
-): Promise<MintedJoinToken> {
-  return apiRequest<MintedJoinToken>('/infrastructure/workers/join-tokens', {
-    method: 'POST',
-    body: JSON.stringify({ label, queues, ttl_seconds: ttlSeconds }),
-  });
 }
 
 export interface QueueOptions {
@@ -481,17 +484,6 @@ export async function getQueueOptions(): Promise<QueueOptions> {
   return apiRequest<QueueOptions>('/infrastructure/workers/queue-options');
 }
 
-export async function getJoinTokens(): Promise<JoinToken[]> {
-  return apiRequest<JoinToken[]>('/infrastructure/workers/join-tokens');
-}
-
-/** Removes a join token no worker has used. */
-export async function revokeJoinToken(tokenId: string): Promise<void> {
-  return apiRequest<void>(`/infrastructure/workers/join-tokens/${tokenId}`, {
-    method: 'DELETE',
-  });
-}
-
 export async function getWorkerEnrollments(): Promise<WorkerEnrollment[]> {
   return apiRequest<WorkerEnrollment[]>('/infrastructure/workers/enrollments');
 }
@@ -500,6 +492,17 @@ export async function getWorkerEnrollments(): Promise<WorkerEnrollment[]> {
 export async function revokeWorkerEnrollment(enrollmentId: string): Promise<void> {
   return apiRequest<void>(`/infrastructure/workers/enrollments/${enrollmentId}`, {
     method: 'DELETE',
+  });
+}
+
+/** Grants a credential a new set of the queues its worker announced; the worker picks it up on its next heartbeat. */
+export async function updateEnrollmentQueues(
+  enrollmentId: string,
+  queues: string[]
+): Promise<WorkerEnrollment> {
+  return apiRequest<WorkerEnrollment>(`/infrastructure/workers/enrollments/${enrollmentId}/queues`, {
+    method: 'PUT',
+    body: JSON.stringify({ queues }),
   });
 }
 
@@ -517,6 +520,8 @@ export interface EnrollmentRequest {
   decided_by: string | null;
   decided_at: string | null;
   created_at: string;
+  requested_queues?: string[];
+  resources?: WorkerResources;
 }
 
 export async function getEnrollmentRequests(): Promise<EnrollmentRequest[]> {

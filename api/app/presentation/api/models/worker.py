@@ -40,6 +40,10 @@ class WorkerRegistrationRequest(BaseModel):
     )
     ip_address: Optional[str] = Field(default=None, description="Worker IP address")
     hostname: Optional[str] = Field(default=None, description="Worker hostname")
+    resources: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="What the machine has: cpu_cores, memory_total_mb, gpus [{name, memory_mb}]",
+    )
     cpu_percent: Optional[float] = Field(
         default=None, description="CPU utilization percentage"
     )
@@ -76,6 +80,10 @@ class WorkerRegistrationResponse(BaseModel):
         ...,
         description="JWT token for job claims (expires in 5 min, refresh via heartbeat)",
     )
+    queues: List[str] = Field(
+        default_factory=list, description="The queues this worker may claim from"
+    )
+    paused: bool = Field(default=False, description="True while a super admin holds this worker")
 
 
 class WorkerHeartbeatRequest(BaseModel):
@@ -128,6 +136,10 @@ class WorkerHeartbeatResponse(BaseModel):
         default=None,
         description="Current ComfyUI catalog hash (only for workers serving comfyui queues)",
     )
+    queues: Optional[List[str]] = Field(
+        default=None, description="The queues this worker may claim from, when still registered"
+    )
+    paused: bool = Field(default=False, description="True while a super admin holds this worker")
 
 
 class WorkerDeregistrationResponse(BaseModel):
@@ -186,28 +198,6 @@ class WorkerResponse(BaseModel):
     )
 
 
-class WorkerEnrollRequest(BaseModel):
-    join_token: str = Field(..., description="Single-use join token from a super admin")
-    label: Optional[str] = Field(
-        default=None,
-        max_length=255,
-        description="Name for this worker's credential; defaults to the token's label",
-    )
-
-
-class WorkerEnrollResponse(BaseModel):
-    credential: str = Field(..., description="The worker's credential; shown once, never again")
-    queues: List[str] = Field(..., description="Queues this credential may register for")
-
-
-class JoinTokenCreateRequest(BaseModel):
-    label: str = Field(..., min_length=1, max_length=255)
-    queues: List[str] = Field(..., description="Queues a worker enrolling with this token may serve")
-    ttl_seconds: int = Field(
-        default=900, ge=60, le=86400, description="How long the token stays claimable"
-    )
-
-
 class QueueOptionsResponse(BaseModel):
     queues: List[str] = Field(..., description="Every queue a credential may name")
     installed: List[str] = Field(
@@ -215,25 +205,11 @@ class QueueOptionsResponse(BaseModel):
     )
 
 
-class JoinTokenCreateResponse(BaseModel):
-    id: UUID
-    token: str = Field(..., description="Shown once; only its hash is stored")
-    expires_at: datetime
-
-
-class JoinTokenResponse(BaseModel):
-    id: UUID
-    label: str
-    queues: List[str]
-    expires_at: datetime
-    used_at: Optional[datetime] = None
-    created_at: datetime
-
-
 class WorkerEnrollmentResponse(BaseModel):
     id: UUID
     label: str
     queues: List[str]
+    requested_queues: List[str] = Field(default_factory=list)
     revoked_at: Optional[datetime] = None
     last_used_at: Optional[datetime] = None
     created_at: datetime
@@ -268,10 +244,18 @@ class EnrollmentRequestResponse(BaseModel):
     decided_by: Optional[UUID] = None
     decided_at: Optional[datetime] = None
     created_at: datetime
+    requested_queues: List[str] = Field(default_factory=list)
+    resources: Dict[str, Any] = Field(default_factory=dict)
 
 
 class EnrollmentRequestApproveRequest(BaseModel):
     queues: Optional[List[str]] = Field(
         default=None,
         description="Queues to grant; defaults to the requested queues",
+    )
+
+
+class EnrollmentQueuesUpdateRequest(BaseModel):
+    queues: List[str] = Field(
+        ..., min_length=1, description="Queues to grant; each must be one the worker announced"
     )

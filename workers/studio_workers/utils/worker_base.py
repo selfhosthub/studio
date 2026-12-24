@@ -210,6 +210,49 @@ class WorkerBase(ABC):
 
         return metrics
 
+    def _get_resources(self) -> Dict[str, Any]:
+        """What this machine has: CPU cores, RAM and each GPU's model and memory."""
+        resources: Dict[str, Any] = {"cpu_cores": os.cpu_count()}
+        if HAS_PSUTIL:
+            resources["memory_total_mb"] = int(psutil.virtual_memory().total / (1024 * 1024))
+        try:
+            import subprocess
+
+            result = subprocess.run(
+                ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+                capture_output=True,
+                text=True,
+                timeout=settings.HEALTH_CHECK_TIMEOUT_S,
+            )
+            if result.returncode == 0:
+                gpus = []
+                for line in result.stdout.strip().splitlines():
+                    name, _, memory = line.rpartition(",")
+                    if name.strip():
+                        gpus.append({"name": name.strip(), "memory_mb": int(float(memory))})
+                if gpus:
+                    resources["gpus"] = gpus
+        except Exception:
+            pass
+        return resources
+
+    def _adopt_admission(self, data: Dict[str, Any]) -> None:
+        """Serve the queues the API granted and log a change in the pause."""
+        granted = data.get("queues")
+        if granted and hasattr(self, "queues"):
+            announced = getattr(self, "_announced_queues", None) or list(self.queues)
+            served = [q for q in announced if q in granted]
+            if served and served != list(self.queues):
+                logger.info(f"Serving queues granted by a super admin: {', '.join(served)}")
+                self.queues = served
+        paused = bool(data.get("paused"))
+        if paused != getattr(self, "_paused", False):
+            if paused:
+                logger.warning("Paused by a super admin: connected, taking no jobs")
+            else:
+                logger.info("Resumed by a super admin: taking jobs")
+            self._paused = paused
+
     def _resolve_secret(self, root: str) -> tuple[str, bool]:
         """Return the secret to register with and whether it is the saved credential."""
         if settings.WORKER_CREDENTIAL:
@@ -243,7 +286,10 @@ class WorkerBase(ABC):
             if credential:
                 enrollment_state.save_credential(root, self.worker_type, credential)
             enrollment_state.clear_request(root, self.worker_type)
-            logger.info(f"Enrollment request {pending['request_id']} approved")
+            logger.info(
+                f"Approved by a super admin (request {pending['request_id']}); "
+                "the fleet secret can be removed from this worker's env file"
+            )
             return True
         if status == "rejected":
             logger.error(
@@ -255,6 +301,12 @@ class WorkerBase(ABC):
             return False
         logger.debug(f"Enrollment request {pending['request_id']} is still pending")
         return False
+
+    def _announced(self) -> list:
+        """The queues this worker was configured with, before any narrowing."""
+        if not getattr(self, "_announced_queues", None):
+            self._announced_queues = list(getattr(self, "queues", None) or [self.queue_labels[0]])
+        return list(self._announced_queues)
 
     def register(self) -> bool:
         """Register this worker with the API; returns True on success."""
@@ -278,9 +330,10 @@ class WorkerBase(ABC):
                 "name": self.worker_name,
                 "capabilities": self.capabilities,
                 "queue_labels": self.queue_labels,
-                # Queues actually served (the claim sweep list); labels stay
-                # capability tags. Handlers set self.queues before start.
-                "queues": getattr(self, "queues", None) or [self.queue_labels[0]],
+                # Queues the operator configured (the claim sweep list); labels
+                # stay capability tags. Handlers set self.queues before start.
+                "queues": self._announced(),
+                "resources": self._get_resources(),
                 "ip_address": self._ip_address,
                 "hostname": self._hostname,
                 "storage_mode": self._detect_storage_mode(),
@@ -300,6 +353,7 @@ class WorkerBase(ABC):
                 # Store JWT token (thread-safe)
                 with self._token_lock:
                     self.worker_token = data.get("token")
+                self._adopt_admission(data)
                 # Clear error counter and log success
                 if self._consecutive_registration_errors > 0:
                     logger.info(
@@ -318,8 +372,8 @@ class WorkerBase(ABC):
             elif response.status_code == 202:
                 data = response.json()
                 logger.warning(
-                    "Worker is waiting for a super admin to approve it under "
-                    f"Infrastructure > Workers (request {data.get('request_id')})"
+                    "Waiting for a super admin to approve this worker under "
+                    f"Infrastructure, Worker Enrollment (request {data.get('request_id')})"
                 )
                 enrollment_state.save_request(
                     root, self.worker_type, str(data["request_id"]), data["poll_token"]
@@ -327,7 +381,8 @@ class WorkerBase(ABC):
                 return False
             elif response.status_code == 401 and from_saved:
                 logger.warning(
-                    "Saved worker credential was rejected; falling back to the shared secret"
+                    "This worker's credential was revoked by a super admin; "
+                    "it asks again with the fleet secret if one is set"
                 )
                 enrollment_state.clear_credential(root, self.worker_type)
                 return False
@@ -412,6 +467,7 @@ class WorkerBase(ABC):
                     if new_token:
                         with self._token_lock:
                             self.worker_token = new_token
+                    self._adopt_admission(data)
                     self.on_heartbeat_response(data)
                 return True
             elif response.status_code in (401, 403, 404):

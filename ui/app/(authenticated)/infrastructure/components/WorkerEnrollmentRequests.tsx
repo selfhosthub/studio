@@ -12,6 +12,7 @@ import {
 } from '@/shared/api';
 import { ErrorState, LoadingState, Modal, ResourceTable, StatusBadge } from '@/shared/ui';
 import { formatDate } from '@/shared/lib/dateFormatter';
+import { formatResources } from '../lib/workerResources';
 
 type Decision = { request: EnrollmentRequest; kind: 'approve' | 'reject' };
 
@@ -26,8 +27,14 @@ function formatQueues(queues: string[]): string {
   return queues.length ? queues.join(', ') : 'none'; // defaults-ok
 }
 
-function formatWhere(request: EnrollmentRequest): string {
-  return [request.hostname, request.ip_address].filter(Boolean).join(' · ') || '-'; // defaults-ok
+// Sort key for the Host column: the address the API saw, then the hostname the worker sent
+function hostSortValue(request: EnrollmentRequest): string {
+  return [request.ip_address, request.hostname].filter(Boolean).join(' ');
+}
+
+// The queues the worker announced; older requests carry them only in queues
+function announcedQueues(request: EnrollmentRequest): string[] {
+  return request.requested_queues?.length ? request.requested_queues : request.queues;
 }
 
 interface WorkerEnrollmentRequestsProps {
@@ -62,7 +69,7 @@ export function WorkerEnrollmentRequests({ onDecided, refreshSignal }: WorkerEnr
 
   const open = (request: EnrollmentRequest, kind: Decision['kind']) => {
     setDecision({ request, kind });
-    setGranted(request.queues);
+    setGranted(announcedQueues(request));
     setDecideError(null);
   };
 
@@ -126,8 +133,31 @@ export function WorkerEnrollmentRequests({ onDecided, refreshSignal }: WorkerEnr
             emptyState={<p className="text-sm text-muted">No workers are waiting for approval.</p>}
             columns={[
               { key: 'worker', header: 'Worker', headerClassName: 'text-muted', sortValue: (r) => r.name, render: (r) => r.name },
-              { key: 'host', header: 'Host', headerClassName: 'text-muted', cellClassName: 'text-muted', sortValue: (r) => formatWhere(r), render: (r) => formatWhere(r) },
-              { key: 'queues', header: 'Queues', headerClassName: 'text-muted', cellClassName: 'text-muted', sortValue: (r) => r.queues.join(', '), render: (r) => formatQueues(r.queues) },
+              {
+                key: 'host',
+                header: 'Host',
+                headerClassName: 'text-muted',
+                sortValue: hostSortValue,
+                render: (r) => (
+                  !r.ip_address && !r.hostname ? (
+                    <span className="text-muted">-</span>
+                  ) : (
+                    <>
+                      <div className="text-sm text-primary">{r.ip_address || r.hostname}</div>
+                      {r.ip_address && r.hostname && <div className="text-xs text-muted">{r.hostname}</div>}
+                    </>
+                  )
+                ),
+              },
+              {
+                key: 'resources',
+                header: 'Resources',
+                headerClassName: 'text-muted',
+                cellClassName: 'text-muted',
+                sortValue: (r) => formatResources(r.resources),
+                render: (r) => formatResources(r.resources),
+              },
+              { key: 'queues', header: 'Queues', headerClassName: 'text-muted', cellClassName: 'text-muted', sortValue: (r) => announcedQueues(r).join(', '), render: (r) => formatQueues(announcedQueues(r)) },
               {
                 key: 'requested',
                 header: 'Requested',
@@ -203,10 +233,11 @@ export function WorkerEnrollmentRequests({ onDecided, refreshSignal }: WorkerEnr
             {decision.kind === 'approve' ? (
               <fieldset>
                 <legend className="text-sm text-secondary mb-3">
-                  Grant {decision.request.name} a credential for these queues:
+                  Grant {decision.request.name} a credential for the queues it announced. Untick any
+                  it should not take.
                 </legend>
-                {decision.request.queues.map((queue) => (
-                  <label key={queue} className="flex items-center gap-2 text-sm mb-2">
+                {announcedQueues(decision.request).map((queue) => (
+                  <label key={queue} className="flex items-center gap-2 text-sm text-primary mb-2">
                     <input
                       type="checkbox"
                       className="form-checkbox"
@@ -218,7 +249,7 @@ export function WorkerEnrollmentRequests({ onDecided, refreshSignal }: WorkerEnr
                 ))}
               </fieldset>
             ) : (
-              <p className="text-sm text-secondary">
+              <p className="text-sm text-primary">
                 Reject {decision.request.name}? It will not receive a credential.
               </p>
             )}
@@ -235,7 +266,7 @@ export function WorkerEnrollmentRequests({ onDecided, refreshSignal }: WorkerEnr
               </button>
               <button
                 type="button"
-                className={decision.kind === 'approve' ? 'btn-primary' : 'btn-warning'}
+                className={`${decision.kind === 'approve' ? 'btn-primary' : 'btn-warning'} disabled:opacity-50 disabled:cursor-not-allowed`}
                 disabled={busy || (decision.kind === 'approve' && granted.length === 0)}
                 onClick={() => void confirm()}
               >

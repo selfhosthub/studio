@@ -12,13 +12,19 @@ import logging
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Literal, TypedDict
+from typing import Any, Callable, Dict, List, Literal, Optional, TypedDict
 from uuid import UUID
 
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config.settings import settings
+from app.infrastructure.security.worker_enrollment_store import (
+    pause_key,
+    pause_worker,
+    paused_keys,
+    resume_worker,
+)
 from app.domain.instance_step.step_execution import StepExecutionStatus
 from app.domain.instance.models import RUNNING_STATUSES
 from app.infrastructure.persistence.models import (
@@ -400,6 +406,7 @@ class SystemHealthService:
             enrollments = await self._enrollments_by_id(
                 {w.enrollment_id for w in all_workers if w.enrollment_id}
             )
+            paused = await paused_keys()
 
             for worker in all_workers:
                 is_online = worker.last_heartbeat and worker.last_heartbeat > cutoff
@@ -416,6 +423,13 @@ class SystemHealthService:
                     ),
                     "enrollment_label": enrollment.label if enrollment else None,
                     "enrollment_revoked": bool(enrollment and enrollment.revoked_at),
+                    "enrollment_queues": list(enrollment.queues or []) if enrollment else [],
+                    "enrollment_requested_queues": (
+                        list(enrollment.requested_queues or []) if enrollment else []
+                    ),
+                    "paused": pause_key(worker.enrollment_id, worker.hostname, worker.id)
+                    in paused,
+                    "resources": (worker.capabilities or {}).get("resources") or {},
                     "worker_status": (
                         worker.status.value if worker.status else "unknown"
                     ),
@@ -778,6 +792,30 @@ class SystemHealthService:
     # ------------------------------------------------------------------
     # Worker deregistration
     # ------------------------------------------------------------------
+
+    async def set_worker_paused(
+        self, worker_id: str, paused: bool, by: Optional[UUID] = None
+    ) -> Dict[str, Any]:
+        """Hold a worker out of job claims, or release it; raises ValueError/LookupError."""
+        from uuid import UUID as UUIDType
+
+        try:
+            uuid_id = UUIDType(worker_id)
+        except ValueError:
+            raise ValueError("Invalid worker ID format")
+        result = await self._session.execute(
+            select(WorkerModel).where(WorkerModel.id == uuid_id)
+        )
+        worker = result.scalar_one_or_none()
+        if not worker:
+            raise LookupError(f"Worker {worker_id} not found")
+        key = pause_key(worker.enrollment_id, worker.hostname, worker.id)
+        if paused:
+            await pause_worker(key, by)
+        else:
+            await resume_worker(key)
+        logger.info(f"Worker {worker.name} ({worker_id}) {'paused' if paused else 'resumed'}")
+        return {"worker_id": worker_id, "paused": paused}
 
     async def deregister_worker(self, worker_id: str) -> Dict[str, Any]:
         """Deregister a worker from the system.

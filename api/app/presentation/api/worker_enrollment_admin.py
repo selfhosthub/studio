@@ -1,6 +1,6 @@
 # api/app/presentation/api/worker_enrollment_admin.py
 
-"""Super-admin management of worker join tokens and enrollment credentials."""
+"""Super-admin management of worker enrollment requests and credentials."""
 
 import logging
 from typing import List, Optional
@@ -10,14 +10,13 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.config.queues import allowed_queues
 from app.infrastructure.security.worker_enrollment_store import (
-    create_join_token,
     decide_enrollment_request,
     declared_service_queues,
+    get_enrollment,
     list_enrollment_requests,
     list_enrollments,
-    list_join_tokens,
     revoke_enrollment,
-    revoke_join_token,
+    set_enrollment_queues,
 )
 from app.presentation.api.dependencies import (
     CurrentUser,
@@ -25,11 +24,9 @@ from app.presentation.api.dependencies import (
     require_super_admin,
 )
 from app.presentation.api.models.worker import (
+    EnrollmentQueuesUpdateRequest,
     EnrollmentRequestApproveRequest,
     EnrollmentRequestResponse,
-    JoinTokenCreateRequest,
-    JoinTokenCreateResponse,
-    JoinTokenResponse,
     QueueOptionsResponse,
     WorkerEnrollmentResponse,
 )
@@ -55,79 +52,6 @@ async def get_queue_options(
         queues=sorted(allowed),
         installed=[q for q in declared if q in allowed],
     )
-
-
-@router.post(
-    "/workers/join-tokens",
-    response_model=JoinTokenCreateResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Mint a worker join token",
-    description="""
-    Mint a single-use, expiring token a worker exchanges for its own credential.
-    Super-admin only.
-
-    The token is returned once and never again: only its hash is stored.
-    """,
-)
-async def mint_join_token(
-    request: JoinTokenCreateRequest,
-    user: CurrentUser = Depends(get_current_user),
-    _: None = Depends(require_super_admin),
-) -> JoinTokenCreateResponse:
-    """400 if a named queue is outside the operator's allowed set."""
-    allowed = allowed_queues()
-    refused = [q for q in request.queues if q not in allowed]
-    if refused:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Queue(s) not in the allowed set: {', '.join(sorted(refused))}. "
-            "The operator can widen it via SHS_ALLOWED_QUEUES.",
-        )
-
-    created = await create_join_token(
-        label=request.label,
-        queues=request.queues,
-        ttl_seconds=request.ttl_seconds,
-        created_by=UUID(user["id"]),
-    )
-    logger.info(
-        f"Join token minted: {request.label} "
-        f"(id={created['id']}, queues={sorted(request.queues)})"
-    )
-    return JoinTokenCreateResponse(**created)
-
-
-@router.get(
-    "/workers/join-tokens",
-    response_model=List[JoinTokenResponse],
-    summary="List worker join tokens",
-    description="Outstanding and spent join tokens. Super-admin only.",
-)
-async def get_join_tokens(
-    user: CurrentUser = Depends(get_current_user),
-    _: None = Depends(require_super_admin),
-) -> List[JoinTokenResponse]:
-    return [JoinTokenResponse(**row) for row in await list_join_tokens()]
-
-
-@router.delete(
-    "/workers/join-tokens/{token_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-    summary="Revoke a worker join token",
-    description="Remove a join token no worker has used, so it can no longer enroll one. Super-admin only.",
-)
-async def revoke_token(
-    token_id: UUID,
-    user: CurrentUser = Depends(get_current_user),
-    _: None = Depends(require_super_admin),
-) -> None:
-    """404 if the join token does not exist or was already used."""
-    if not await revoke_join_token(token_id):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Join token not found or already used.",
-        )
-    logger.info(f"Join token revoked: {token_id}")
 
 
 @router.get(
@@ -200,6 +124,17 @@ async def approve_enrollment_request(
     queues = request.queues if request else None
     if queues is not None:
         allowed = allowed_queues()
+        pending = next(
+            (r for r in await list_enrollment_requests() if r["id"] == request_id), None
+        )
+        announced = set(pending["requested_queues"] or pending["queues"]) if pending else set()
+        not_announced = [q for q in queues if pending and q not in announced]
+        if not_announced:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Queue(s) this worker did not announce: {', '.join(sorted(not_announced))}. "
+                "The operator sets what a worker announces.",
+            )
         refused = [q for q in queues if q not in allowed]
         if refused:
             raise HTTPException(
@@ -243,3 +178,44 @@ async def reject_enrollment_request(
         )
     logger.info(f"Worker enrollment request rejected: {request_id}")
     return EnrollmentRequestResponse(**decided)
+
+
+@router.put(
+    "/workers/enrollments/{enrollment_id}/queues",
+    response_model=WorkerEnrollmentResponse,
+    summary="Change the queues a worker credential grants",
+    description="""
+    Grant an approved worker a different set of the queues it announced. The
+    worker picks up the change on its next heartbeat. Super-admin only.
+    """,
+)
+async def update_enrollment_queues(
+    enrollment_id: UUID,
+    request: EnrollmentQueuesUpdateRequest,
+    user: CurrentUser = Depends(get_current_user),
+    _: None = Depends(require_super_admin),
+) -> WorkerEnrollmentResponse:
+    """400 if a queue was not announced by the worker or is outside the allowed set; 404 if missing or revoked."""
+    current = await get_enrollment(enrollment_id)
+    if current is None or current["revoked_at"] is not None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Enrollment not found or revoked.",
+        )
+    announced = set(current["requested_queues"] or current["queues"])
+    allowed = allowed_queues()
+    refused = [q for q in request.queues if q not in announced or q not in allowed]
+    if refused:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Queue(s) this worker did not announce: {', '.join(sorted(refused))}. "
+            "The operator sets what a worker announces.",
+        )
+    updated = await set_enrollment_queues(enrollment_id, sorted(set(request.queues)))
+    if updated is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Enrollment not found or revoked.",
+        )
+    logger.info(f"Worker enrollment queues changed: {enrollment_id} -> {updated['queues']}")
+    return WorkerEnrollmentResponse(**(await get_enrollment(enrollment_id) or {}))

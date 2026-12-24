@@ -88,7 +88,7 @@ export interface PlanCreate {
   metadata?: Record<string, unknown>;
 }
 
-export type PlanUpdate = Partial<Omit<PlanCreate, 'slug' | 'kind' | 'interval'>>;
+export type PlanUpdate = Partial<Omit<PlanCreate, 'slug'>>;
 
 export interface Subscription {
   id: string;

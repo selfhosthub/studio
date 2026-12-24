@@ -17,6 +17,7 @@ import { useUser } from "@/entities/user";
 import { useToast } from "@/features/toast";
 import { useConfirm } from '@/shared/ui/ConfirmDialog';
 import { formatDate } from '@/shared/lib/dateFormatter';
+import { refreshPublicBranding } from '@/shared/lib/branding-cache';
 
 export default function OrganizationDetailsPage() {
   const router = useRouter();
@@ -122,6 +123,7 @@ export default function OrganizationDetailsPage() {
       }
 
       const updated = await updateOrganization(orgId, updates);
+      await refreshPublicBranding();
       setOrganization(updated);
       setFormData({
         name: updated.name || '',

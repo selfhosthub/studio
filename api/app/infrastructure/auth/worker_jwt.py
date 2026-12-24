@@ -27,6 +27,7 @@ def create_worker_token(
     queue_labels: List[str],
     capabilities: Optional[Dict[str, Any]] = None,
     expires_delta: Optional[timedelta] = None,
+    paused: bool = False,
 ) -> str:
     """Issue a worker JWT carrying its queue labels and capabilities."""
     if expires_delta:
@@ -39,6 +40,7 @@ def create_worker_token(
         "type": "worker",
         "queue_labels": queue_labels,
         "capabilities": capabilities or {},
+        "paused": paused,
         "exp": expire,
         "iat": datetime.now(UTC),
     }
@@ -69,6 +71,7 @@ def verify_worker_token(token: str) -> Dict[str, Any]:
             "worker_id": worker_id,
             "queue_labels": payload.get("queue_labels", []),
             "capabilities": payload.get("capabilities", {}),
+            "paused": bool(payload.get("paused", False)),
             "exp": payload.get("exp"),
             "iat": payload.get("iat"),
         }
@@ -120,4 +123,5 @@ def refresh_worker_token(
         queue_labels=payload["queue_labels"],
         capabilities=payload["capabilities"],
         expires_delta=new_expires_delta,
+        paused=payload["paused"],
     )

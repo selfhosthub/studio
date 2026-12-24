@@ -26,6 +26,7 @@ class WorkerIdentity:
 
     worker_id: UUID
     queue_labels: List[str]
+    paused: bool = False
 
 
 def worker_token_claims(
@@ -52,7 +53,9 @@ def worker_token_claims(
             detail="Invalid worker token",
         )
     return WorkerIdentity(
-        worker_id=worker_id, queue_labels=list(claims.get("queue_labels") or [])
+        worker_id=worker_id,
+        queue_labels=list(claims.get("queue_labels") or []),
+        paused=bool(claims.get("paused")),
     )
 
 

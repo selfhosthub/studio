@@ -147,6 +147,8 @@ class PlanCreate(BaseModel):
 
 class PlanUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=255)
+    kind: Optional[PlanKind] = Field(None, description="Changes only while no organization is on the plan")
+    interval: Optional[BillingInterval] = Field(None, description="Changes only while no organization is on the plan")
     description: Optional[str] = Field(None, max_length=2000)
     price_cents: Optional[int] = Field(None, ge=0)
     annual_price_cents: Optional[int] = Field(None, ge=0)

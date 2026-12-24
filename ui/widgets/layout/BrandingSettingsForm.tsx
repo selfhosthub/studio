@@ -12,6 +12,7 @@ import { resolveUploadUrl } from '@/shared/lib/config';
 import { TIMEOUTS } from '@/shared/lib/constants';
 import { Palette, Image as ImageIcon, Sparkles, Globe } from 'lucide-react';
 import type { CSSProperties } from 'react';
+import { refreshPublicBranding } from '@/shared/lib/branding-cache';
 import { HEX_COLOR, buttonTextOn, readableTextOn } from '@/shared/lib/color';
 
 // A sample button in a brand color, with the text the site gives it.
@@ -43,8 +44,6 @@ function filesMediaId(url: string): string | null {
   return FILES_MEDIA.exec(url)?.[1] ?? null;
 }
 
-const barStyle = (background: string): CSSProperties => ({ backgroundColor: background });
-const textStyle = (color: string): CSSProperties => ({ color });
 const heightStyle = (height: number): CSSProperties => ({ height });
 const heroStyle = (logoHeight: number, start: string, end: string): CSSProperties => ({
   height: Math.max(0, logoHeight - BAR_LOGO_HEIGHT) + 64,
@@ -83,8 +82,6 @@ export default function BrandingSettingsForm({
     homeLogoHeight: BAR_LOGO_HEIGHT,
     heroGradientStart: '#2563EB',
     heroGradientEnd: '#4F46E5',
-    headerBackground: '#FFFFFF',
-    headerText: '#3B82F6',
     sectionBackground: '#F9FAFB',
     customDomain: ''
   });
@@ -140,8 +137,6 @@ export default function BrandingSettingsForm({
             homeLogoHeight: Number(orgBranding.home_logo_height) || BAR_LOGO_HEIGHT,
             heroGradientStart: orgBranding.hero_gradient_start || '#2563EB',
             heroGradientEnd: orgBranding.hero_gradient_end || '#4F46E5',
-            headerBackground: orgBranding.header_background || '#FFFFFF',
-            headerText: orgBranding.header_text || '#3B82F6',
             sectionBackground: orgBranding.section_background || '#F9FAFB',
             customDomain
           });
@@ -157,8 +152,6 @@ export default function BrandingSettingsForm({
             homeLogoHeight: BAR_LOGO_HEIGHT,
             heroGradientStart: branding.heroGradientStart || '#2563EB',
             heroGradientEnd: branding.heroGradientEnd || '#4F46E5',
-            headerBackground: branding.headerBackground || '#FFFFFF',
-            headerText: branding.headerText || '#3B82F6',
             sectionBackground: branding.sectionBackground || '#F9FAFB',
             customDomain
           });
@@ -230,10 +223,11 @@ export default function BrandingSettingsForm({
       const org = await getOrganization(targetOrgId);
 
       // Sends only the branding and domain sections; the API keeps the rest
+      const { header_background: _hb, header_text: _ht, ...keptBranding } = org.settings?.branding ?? {};
       const updatedSettings = {
         branding: {
           // Preserve company_name, short_name, tagline - they're now managed on Org Details page
-          ...org.settings?.branding,
+          ...keptBranding,
           primary_color: formData.primaryColor,
           secondary_color: formData.secondaryColor,
           accent_color: formData.accentColor,
@@ -242,8 +236,6 @@ export default function BrandingSettingsForm({
           ...(isSite && { home_logo_height: formData.homeLogoHeight > BAR_LOGO_HEIGHT ? formData.homeLogoHeight : null }),
           hero_gradient_start: formData.heroGradientStart,
           hero_gradient_end: formData.heroGradientEnd,
-          header_background: formData.headerBackground,
-          header_text: formData.headerText,
           section_background: formData.sectionBackground
         },
         ...(showCustomDomain && {
@@ -258,6 +250,7 @@ export default function BrandingSettingsForm({
 
       setSaveStatus('success');
       await refreshBranding();
+      await refreshPublicBranding();
 
       if (onSaveSuccess) {
         onSaveSuccess();
@@ -284,8 +277,6 @@ export default function BrandingSettingsForm({
       homeLogoHeight: BAR_LOGO_HEIGHT,
       heroGradientStart: '#2563EB',
       heroGradientEnd: '#4F46E5',
-      headerBackground: '#FFFFFF',
-      headerText: '#3B82F6',
       sectionBackground: '#F9FAFB',
       customDomain: ''
     }));
@@ -535,89 +526,6 @@ export default function BrandingSettingsForm({
             </div>
           </div>
 
-          {/* Header Colors */}
-          <div>
-            <h3 className="text-md font-semibold text-primary mb-4">Header/Navigation Bar</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="headerBackground" className="block text-sm font-medium text-secondary mb-2">
-                  Background Color
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    id="headerBackground"
-                    name="headerBackground"
-                    value={formData.headerBackground}
-                    onChange={handleChange}
-                    disabled={readOnly}
-                    className="h-10 w-10 flex-shrink-0 rounded border border-primary cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
-                  />
-                  <input
-                    type="text"
-                    value={formData.headerBackground}
-                    onChange={(e) => setFormData(prev => ({ ...prev, headerBackground: e.target.value }))}
-                    disabled={readOnly}
-                    className="w-24 px-2 py-2 rounded-md border border-primary bg-card text-primary font-mono text-sm disabled:cursor-not-allowed disabled:opacity-60"
-                    placeholder="#FFFFFF"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="headerText" className="block text-sm font-medium text-secondary mb-2">
-                  Text/Logo Color
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    id="headerText"
-                    name="headerText"
-                    value={formData.headerText}
-                    onChange={handleChange}
-                    disabled={readOnly}
-                    className="h-10 w-10 flex-shrink-0 rounded border border-primary cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
-                  />
-                  <input
-                    type="text"
-                    value={formData.headerText}
-                    onChange={(e) => setFormData(prev => ({ ...prev, headerText: e.target.value }))}
-                    disabled={readOnly}
-                    className="w-24 px-2 py-2 rounded-md border border-primary bg-card text-primary font-mono text-sm disabled:cursor-not-allowed disabled:opacity-60"
-                    placeholder="#3B82F6"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Header Preview */}
-            <div className="mt-4 rounded-lg border border-primary overflow-hidden">
-              <div className="p-4 flex items-center justify-between" style={{
-                backgroundColor: formData.headerBackground
-              }}>
-                <div className="flex items-center">
-                  {formData.logoUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- dynamic logo URL
-                    <img
-                      src={resolveUploadUrl(formData.logoUrl)}
-                      alt="Logo"
-                      className="h-10 w-auto max-w-[240px] object-contain"
-                    />
-                  ) : formData.shortName ? (
-                    <span className="font-bold text-lg" style={{ color: formData.headerText }}>
-                      {formData.shortName}
-                    </span>
-                  ) : null}
-                </div>
-                <div className="flex gap-4">
-                  <span style={{ color: formData.headerText }}>Features</span>
-                  <span style={{ color: formData.headerText }}>Pricing</span>
-                  <span style={{ color: formData.headerText }}>About</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
           {/* Section Background */}
           <div>
             <h3 className="text-md font-semibold text-primary mb-4">Section Background</h3>
@@ -820,9 +728,9 @@ export default function BrandingSettingsForm({
               {formData.logoUrl && (
                 <div className="mt-3 max-w-2xl rounded-lg border border-primary overflow-hidden" data-testid="home-logo-preview">
                   <div className="relative">
-                    <div className="h-12 px-4 flex items-center justify-end gap-4" style={barStyle(formData.headerBackground)}>
-                      <span style={textStyle(formData.headerText)}>Features</span>
-                      <span style={textStyle(formData.headerText)}>Pricing</span>
+                    <div className="h-12 px-4 flex items-center justify-end gap-4 bg-card text-primary">
+                      <span>Features</span>
+                      <span>Pricing</span>
                     </div>
                     <div style={heroStyle(formData.homeLogoHeight, formData.heroGradientStart, formData.heroGradientEnd)} />
                     {/* eslint-disable-next-line @next/next/no-img-element -- served from the API origin */}

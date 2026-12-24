@@ -1110,35 +1110,8 @@ class WorkerModel(Base):
     )
 
 
-class WorkerJoinTokenModel(Base):
-    """A short-lived, single-use token a super admin mints for one worker."""
-
-    __tablename__ = "worker_join_tokens"
-
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
-    # SHA-256 hex of the token; the lookup key, so the plaintext is never stored.
-    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
-    label: Mapped[str] = mapped_column(String(255))
-    # The queues a worker enrolling with this token may serve.
-    queues: Mapped[List[str]] = mapped_column(PG_ARRAY(String), default=list)
-    created_by: Mapped[Optional[uuid.UUID]] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
-    )
-    expires_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True))
-    used_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC)
-    )
-
-    __table_args__ = (Index("ix_worker_join_tokens_expires", "expires_at"),)
-
-
 class WorkerEnrollmentModel(Base):
-    """The per-worker revocable credential a join token is exchanged for."""
+    """The per-worker revocable credential a super admin's approval issues."""
 
     __tablename__ = "worker_enrollments"
 
@@ -1150,10 +1123,9 @@ class WorkerEnrollmentModel(Base):
     label: Mapped[str] = mapped_column(String(255))
     # The queues this credential may register for; bounds the worker JWT.
     queues: Mapped[List[str]] = mapped_column(PG_ARRAY(String), default=list)
-    join_token_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("worker_join_tokens.id", ondelete="SET NULL"),
-        nullable=True,
+    # The queues the worker announced; the most a super admin can grant.
+    requested_queues: Mapped[List[str]] = mapped_column(
+        PG_ARRAY(String), default=list, server_default="{}"
     )
     revoked_at: Mapped[Optional[datetime]] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
@@ -1183,6 +1155,14 @@ class WorkerEnrollmentRequestModel(Base):
     ip_address: Mapped[Optional[str]] = mapped_column(String(45), nullable=True)
     # Requested queues while pending; the granted scope once approved.
     queues: Mapped[List[str]] = mapped_column(PG_ARRAY(String), default=list)
+    # The queues the worker announced.
+    requested_queues: Mapped[List[str]] = mapped_column(
+        PG_ARRAY(String), default=list, server_default="{}"
+    )
+    # CPU cores, RAM and GPU the worker reported.
+    resources: Mapped[Dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default="{}"
+    )
     # pending | approved | rejected | claimed
     status: Mapped[str] = mapped_column(String(16), default="pending")
     enrollment_id: Mapped[Optional[uuid.UUID]] = mapped_column(
@@ -1201,6 +1181,24 @@ class WorkerEnrollmentRequestModel(Base):
     )
 
     __table_args__ = (Index("ix_worker_enrollment_requests_status", "status"),)
+
+
+class WorkerPauseModel(Base):
+    """A super admin's hold on a worker: it stays registered but claims no jobs.
+
+    key is enrollment:<id> for a worker on its own credential, host:<hostname>
+    for one inside the deployment, so the hold outlives re-registration.
+    """
+
+    __tablename__ = "worker_pauses"
+
+    key: Mapped[str] = mapped_column(String(300), primary_key=True)
+    created_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), default=lambda: datetime.now(UTC)
+    )
 
 
 class QueuedJobModel(Base):

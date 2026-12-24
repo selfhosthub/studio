@@ -1,6 +1,6 @@
 {
   "$comment": "Pinned versions baked into release artifacts. claude-production reads these when building Core and Full images. Bumping a version here is the only way to roll a baked tool forward - the Dockerfiles refuse to default the build arg, so a forgotten value fails the build loudly.",
-  "studio_console": "1.11.5",
-  "cloudflared": "2026.11.2",
-  "cloudflared_digest": "sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6"
+  "studio_console": "1.11.9",
+  "cloudflared": "2026.12.2",
+  "cloudflared_digest": "sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4"
 }

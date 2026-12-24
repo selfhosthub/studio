@@ -11,8 +11,10 @@ import { useToast } from '@/features/toast';
 import { useConfirm } from '@/shared/ui/ConfirmDialog';
 import {
   getSystemHealth,
-  deregisterWorker,
+  pauseWorker,
+  resumeWorker,
   revokeWorkerEnrollment,
+  updateEnrollmentQueues,
   getDatabaseStats,
   getOrganizationStorage,
   type SystemHealthResponse,
@@ -22,7 +24,7 @@ import {
   type SortOrder,
 } from '@/shared/api';
 
-import { deregisterMessage, revokeAccessMessage, workerDisplayName } from '../lib/workerAccess';
+import { pauseMessage, revokeAccessMessage, workerDisplayName } from '../lib/workerAccess';
 
 export const TAB_IDS = ['queue', 'workers', 'storage', 'database', 'messaging'] as const;
 export type TabId = (typeof TAB_IDS)[number];
@@ -161,24 +163,49 @@ export function useInfrastructureData() {
     fetchStorageData(1, storagePageSize, field, newOrder);
   }, [storageSortBy, storageSortOrder, storagePageSize, fetchStorageData, setStorageSortBy, setStorageSortOrder]);
 
-  const handleDeregisterWorker = useCallback(async (workerId: string, workerName: string) => {
+  const handlePauseWorker = useCallback(async (workerId: string, workerName: string) => {
     const worker = health?.workers.workers.find((w) => w.worker_id === workerId);
     if (!(await confirm({
-      title: 'Deregister worker',
-      message: deregisterMessage(workerName || (worker ? workerDisplayName(worker) : workerId), worker),
-      confirmLabel: 'Deregister',
-      variant: 'danger',
+      title: 'Pause worker',
+      message: pauseMessage(workerName || (worker ? workerDisplayName(worker) : workerId)),
+      confirmLabel: 'Pause',
+      variant: 'warning',
     }))) {
       return;
     }
     try {
-      await deregisterWorker(workerId);
+      await pauseWorker(workerId);
       fetchHealth();
     } catch (err: unknown) {
-      console.error('Failed to deregister worker:', err);
-      toast({ title: 'Deregister failed', description: err instanceof Error ? err.message : 'Failed to deregister worker', variant: 'destructive' });
+      console.error('Failed to pause worker:', err);
+      toast({ title: 'Pause failed', description: err instanceof Error ? err.message : 'Failed to pause worker', variant: 'destructive' });
     }
   }, [confirm, fetchHealth, health, toast]);
+
+  const handleResumeWorker = useCallback(async (workerId: string) => {
+    try {
+      await resumeWorker(workerId);
+      fetchHealth();
+    } catch (err: unknown) {
+      console.error('Failed to resume worker:', err);
+      toast({ title: 'Resume failed', description: err instanceof Error ? err.message : 'Failed to resume worker', variant: 'destructive' });
+    }
+  }, [fetchHealth, toast]);
+
+  // Resolves true once the credential's queues are saved
+  const handleUpdateWorkerQueues = useCallback(async (workerId: string, queues: string[]): Promise<boolean> => {
+    const worker = health?.workers.workers.find((w) => w.worker_id === workerId);
+    if (!worker?.enrollment_id) return false;
+    try {
+      await updateEnrollmentQueues(worker.enrollment_id, queues);
+      fetchHealth();
+      return true;
+    } catch (err: unknown) {
+      console.error('Failed to update worker queues:', err);
+      toast({ title: 'Queue change failed', description: err instanceof Error ? err.message : 'Failed to change the queues', variant: 'destructive' });
+      return false;
+    }
+  }, [fetchHealth, health, toast]);
 
   const handleRevokeWorkerAccess = useCallback(async (workerId: string, workerName: string) => {
     const workers = health?.workers.workers ?? [];
@@ -259,7 +286,9 @@ export function useInfrastructureData() {
     handleStorageSort,
 
     // Workers
-    handleDeregisterWorker,
+    handlePauseWorker,
+    handleResumeWorker,
+    handleUpdateWorkerQueues,
     handleRevokeWorkerAccess,
   };
 }

@@ -315,6 +315,65 @@ async def deregister_worker(
         )
 
 
+class WorkerPauseResponse(BaseModel):
+    worker_id: str
+    paused: bool
+
+
+async def _set_paused(
+    worker_id: str, paused: bool, user: CurrentUser, service: SystemHealthService
+) -> WorkerPauseResponse:
+    from uuid import UUID as UUIDType
+
+    try:
+        result = await service.set_worker_paused(worker_id, paused, UUIDType(user["id"]))
+        return WorkerPauseResponse(**result)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=safe_error_message(e)
+        )
+    except LookupError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=safe_error_message(e)
+        )
+
+
+@router.post(
+    "/workers/{worker_id}/pause",
+    response_model=WorkerPauseResponse,
+    summary="Pause a worker",
+    description="""
+    Keep a worker registered but offer it no jobs. The hold is on the worker's
+    credential, or its host for a worker inside the deployment, so restarting or
+    re-registering does not clear it. Super-admin only.
+    """,
+)
+async def pause_worker(
+    worker_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    _: None = Depends(require_super_admin),
+    service: SystemHealthService = Depends(get_system_health_service),
+) -> WorkerPauseResponse:
+    """400 bad id; 404 unknown worker."""
+    return await _set_paused(worker_id, True, user, service)
+
+
+@router.post(
+    "/workers/{worker_id}/resume",
+    response_model=WorkerPauseResponse,
+    summary="Resume a paused worker",
+    description="Let a paused worker claim jobs again. Super-admin only.",
+)
+async def resume_worker(
+    worker_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    _: None = Depends(require_super_admin),
+    service: SystemHealthService = Depends(get_system_health_service),
+) -> WorkerPauseResponse:
+    """400 bad id; 404 unknown worker."""
+    return await _set_paused(worker_id, False, user, service)
+
+
 class MaintenanceStatusResponse(BaseModel):
     """Maintenance mode status."""
 

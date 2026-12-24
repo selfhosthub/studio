@@ -1,6 +1,6 @@
 # Operator Checklist
 
-> **Community & support:** [SelfHostHub Community](https://www.skool.com/selfhosthub) · [Innovators (Plus)](https://www.skool.com/selfhostinnovators)
+> **Community & support:** [SelfHostHub Community](https://www.skool.com/selfhosthub)
 
 Get Studio from a fresh server to a working install. Walk top to bottom; each step has a verify command so you know it worked before moving on. If a step fails, stop and fix it before continuing - pushing through saves no time.
 

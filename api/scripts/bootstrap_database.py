@@ -228,8 +228,6 @@ async def create_super_organization(session: AsyncSession) -> uuid.UUID:
                 "accent_color": "#F59E0B",
                 "hero_gradient_start": "#2563EB",
                 "hero_gradient_end": "#4F46E5",
-                "header_background": "#FFFFFF",
-                "header_text": "#3B82F6",
                 "section_background": "#F9FAFB",
             },
         },
@@ -277,8 +275,8 @@ async def create_entitlement_token_secret(
             {"token": token_value} if token_value else {}
         ),
         description=(
-            "Get your token from SelfHost Innovators"
-            " (https://www.skool.com/selfhostinnovators)"
+            "Get your token from the Classroom of the SelfHostHub Community"
+            " (https://www.skool.com/selfhosthub)"
             " to access the Plus catalog of providers and workflows."
         ),
         is_active=bool(token_value),

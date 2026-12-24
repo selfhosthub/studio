@@ -1,6 +1,6 @@
 # Logging
 
-> **Community & support:** [SelfHostHub Community](https://www.skool.com/selfhosthub) · [Innovators (Plus)](https://www.skool.com/selfhostinnovators)
+> **Community & support:** [SelfHostHub Community](https://www.skool.com/selfhosthub)
 
 Operator reference for log configuration across all three Studio components: API, Workers, and UI.
 
@@ -242,4 +242,4 @@ What is **not** configurable today:
 
 ---
 
-For log aggregation setups (ELK, Loki, Datadog) and advanced configuration questions, visit the [SelfHostHub Community](https://www.skool.com/selfhostinnovators).
+For log aggregation setups (ELK, Loki, Datadog) and advanced configuration questions, visit the [SelfHostHub Community](https://www.skool.com/selfhosthub).

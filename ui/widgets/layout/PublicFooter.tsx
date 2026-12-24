@@ -7,7 +7,7 @@ import { BrandLogo } from '@/shared/ui/BrandLogo';
 
 async function getBranding() {
   const response = await serverFetch(`${API_VERSION}/public/branding`, {
-    next: { revalidate: 60 },
+    next: { revalidate: 60, tags: ['branding'] },
   } as RequestInit);
 
   if (response) {

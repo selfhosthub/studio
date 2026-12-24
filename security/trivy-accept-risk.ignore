@@ -13,6 +13,7 @@ CVE-2026-45804 exp:2027-01-06
 CVE-2026-4372 exp:2027-01-06
 CVE-2026-5241 exp:2027-01-06
 CVE-2026-9856 exp:2027-01-06
+CVE-2026-145808 exp:2027-01-06
 
 # chatterbox-tts 0.1.7 pins torch 2.6.0 on Python 3.12; ships in studio-worker-audio.
 CVE-2026-24747 exp:2027-01-06

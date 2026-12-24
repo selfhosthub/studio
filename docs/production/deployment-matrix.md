@@ -2,7 +2,7 @@
 
 How to choose the right deployment for your environment.
 
-> **Community & support:** [SelfHostHub Community](https://www.skool.com/selfhosthub) · [Innovators (Plus)](https://www.skool.com/selfhostinnovators)
+> **Community & support:** [SelfHostHub Community](https://www.skool.com/selfhosthub)
 
 ## Picking a shape
 

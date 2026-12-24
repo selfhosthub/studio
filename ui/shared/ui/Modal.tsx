@@ -76,7 +76,7 @@ export function Modal({
       <div className={DIALOG_WRAPPER_CLASS}>
         <DialogPanel
           transition
-          className={`${panelClassName ?? `${sizeClasses[size]} w-full bg-card rounded-lg shadow-xl transition duration-200 ease-out data-[closed]:opacity-0 data-[closed]:scale-95`} flex flex-col ${DIALOG_PANEL_HEIGHT_CLASS}`}
+          className={`${panelClassName ?? `${sizeClasses[size]} w-full bg-card text-primary rounded-lg shadow-xl transition duration-200 ease-out data-[closed]:opacity-0 data-[closed]:scale-95`} flex flex-col ${DIALOG_PANEL_HEIGHT_CLASS}`}
         >
           {title && (
             <DialogTitle className="shrink-0 text-lg font-semibold p-4 border-b">

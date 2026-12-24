@@ -28,18 +28,9 @@ export function credentialPeers<T extends WorkerAccessFields>(worker: WorkerAcce
   return workers.filter((w) => w.enrollment_id === worker.enrollment_id && w.worker_id !== worker.worker_id);
 }
 
-/** Confirm text for Deregister: what removing the row does for this kind of worker. */
-export function deregisterMessage(workerName: string, worker?: WorkerAccessFields): string {
-  const question = `Remove "${workerName}" from the list?`;
-  if (!worker) return question;
-  switch (workerAccess(worker)) {
-    case 'deployment':
-      return `${question} It runs inside the deployment and registers again on its next heartbeat. Stop its service to remove it for good.`;
-    case 'enrolled':
-      return `${question} Its credential still works, so a running worker registers again on its next heartbeat. Use Revoke access to cut it off.`;
-    case 'revoked':
-      return `${question} Its access is revoked.`;
-  }
+/** Confirm text for Pause: the worker stays connected but takes no jobs, through restarts. */
+export function pauseMessage(workerName: string): string {
+  return `Pause "${workerName}"? It stays connected but takes no new jobs until you resume it. Jobs it is running finish. The pause holds when the worker restarts.`;
 }
 
 /** Confirm text for Revoke access: the credential, and every other worker it covers. */

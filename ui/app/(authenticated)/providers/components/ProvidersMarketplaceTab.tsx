@@ -421,7 +421,7 @@ export function ProvidersMarketplaceTab({ isSuperAdmin }: ProvidersMarketplaceTa
                       Upgrade
                     </span>
                     <a
-                      href="https://www.skool.com/selfhostinnovators"
+                      href="https://www.skool.com/selfhosthub"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-xs link"
@@ -530,7 +530,7 @@ export function ProvidersMarketplaceTab({ isSuperAdmin }: ProvidersMarketplaceTa
                     Plus
                   </span>
                   <a
-                    href="https://www.skool.com/selfhostinnovators"
+                    href="https://www.skool.com/selfhosthub"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-xs link"

@@ -40,8 +40,6 @@ export interface BrandingConfig {
   // Marketing page colors
   heroGradientStart?: string;
   heroGradientEnd?: string;
-  headerBackground?: string;
-  headerText?: string;
   sectionBackground?: string;
 }
 
@@ -63,8 +61,6 @@ const defaultBranding: BrandingConfig = {
   // Marketing page colors
   heroGradientStart: '#2563EB', // blue-600
   heroGradientEnd: '#4F46E5', // indigo-600
-  headerBackground: '#FFFFFF', // white
-  headerText: '#3B82F6', // blue-600
   sectionBackground: '#F9FAFB' // gray-50
 };
 
@@ -98,8 +94,6 @@ export const BrandingProvider: React.FC<BrandingProviderProps> = ({ children }) 
           tagline: data.tagline || undefined,
           heroGradientStart: data.hero_gradient_start || defaultBranding.heroGradientStart,
           heroGradientEnd: data.hero_gradient_end || defaultBranding.heroGradientEnd,
-          headerBackground: data.header_background || defaultBranding.headerBackground,
-          headerText: data.header_text || defaultBranding.headerText,
           sectionBackground: data.section_background || defaultBranding.sectionBackground
         };
       } catch {
@@ -123,8 +117,6 @@ export const BrandingProvider: React.FC<BrandingProviderProps> = ({ children }) 
             tagline: orgBranding?.tagline || site.tagline,
             heroGradientStart: orgBranding?.hero_gradient_start || site.heroGradientStart,
             heroGradientEnd: orgBranding?.hero_gradient_end || site.heroGradientEnd,
-            headerBackground: orgBranding?.header_background || site.headerBackground,
-            headerText: orgBranding?.header_text || site.headerText,
             sectionBackground: orgBranding?.section_background || site.sectionBackground
           };
         } catch {

@@ -157,7 +157,7 @@ export function SetupChecklistDock() {
   // Makes room for the panel or its tab, so the page narrows beside it instead of sitting under it.
   useEffect(() => {
     if (!visible) return;
-    const name = minimized ? 'setup-dock-tab' : 'setup-dock-open';
+    const name = minimized ? 'has-setup-dock-tab' : 'has-setup-dock-open';
     document.body.classList.add(name);
     return () => document.body.classList.remove(name);
   }, [visible, minimized]);

@@ -24,22 +24,25 @@ Worker auth is two-stage: a worker secret authenticates registration, and nothin
 That worker secret is one of two things, and both are accepted at registration:
 
 - **The fleet shared secret** (`SHS_WORKER_SHARED_SECRET`), which every instance generates on first boot. On its own it admits nobody: it files an enrollment request that a super admin approves (see below). A worker inside the deployment also presents the workspace bootstrap token and registers at once.
-- **A per-worker enrollment credential** (`SHS_WORKER_CREDENTIAL`). A super admin mints a single-use join token under Infrastructure -> Workers, scoped to named queues; the worker exchanges it once with `studio-workers enroll --join-token <token>` and keeps the credential it gets back. Both the token and the credential are stored as a SHA-256 hash and shown exactly once. A join token no worker has used is listed there with a Revoke button until it is used or expires.
+- **A per-worker enrollment credential**, which a super admin's approval issues (see below). The worker saves it in its workspace and presents it from then on; `SHS_WORKER_CREDENTIAL` sets it by hand. The credential is stored as a SHA-256 hash and is never shown to anyone.
 
-An enrolled worker's JWT is bounded by its credential's recorded queue scope, and its self-declared `queue_labels` keep only the entries that are not queue names. A credential can narrow the operator's allowed queue set; it can never widen it.
+The operator decides which queues a worker announces (`SHS_WORKER_QUEUES`, which `studio-console worker-kit` writes). The super admin decides which of those it may serve: approval and Edit queues can only narrow what the worker announced. An enrolled worker's JWT is bounded by its credential's scope, its self-declared `queue_labels` keep only the entries that are not queue names, and an edit reaches the worker on its next heartbeat. A credential can narrow the operator's allowed queue set; it can never widen it.
 
 Revoking an enrollment credential deregisters every worker registered with it in the same step, so its token stops working on the next call and it cannot register again.
 
-Infrastructure -> Workers shows how each worker was admitted: **Deployment** for a worker registered with the shared secret and the bootstrap token, or the label of its enrollment credential. The two actions on a worker's row do different things:
+Infrastructure -> Workers shows how each worker was admitted: **Deployment** for a worker registered with the shared secret and the bootstrap token, or the label of its enrollment credential, and the CPU cores, RAM and GPU it reported. The actions on a worker's row:
 
-- **Revoke access** (enrolled workers only) revokes the credential that worker registered with. The confirm names every other worker on the same credential, because they are cut off with it.
-- **Deregister** removes the row and nothing else. A running worker registers again on its next heartbeat, so use it to clear a worker that is gone. A worker inside the deployment is removed by stopping its service.
+- **Pause** keeps the worker connected and heartbeating but offers it no jobs, from its next heartbeat. The hold is on the worker's credential, or on its host for a worker inside the deployment, so restarting or re-registering does not clear it. **Resume** lifts it.
+- **Edit queues** (enrolled workers only) changes which of its announced queues the worker serves.
+- **Revoke** (enrolled workers only) revokes the credential that worker registered with. The confirm names every other worker on the same credential, because they are cut off with it. A revoked machine that asks again with the fleet secret shows as a new request.
+
+A worker that stops heartbeating drops off the list on its own. A worker inside the deployment is removed by stopping its service.
 
 ### Approving a worker from outside the deployment
 
 At every boot the API writes a fresh random token to `.worker-bootstrap` at the root of the workspace, readable only by the deployment's user. The bundled workers (the core and full in-container workers, and split's compose workers) mount the workspace, read the file each time they register, and register at once. The token rotates on every API boot, and both sides read the file at registration time, so a rotation needs no restart.
 
-A worker that presents the shared secret without the bootstrap token gets `202` and a pending enrollment request. It waits, polling the request, until a super admin approves or rejects it under Infrastructure -> Workers. Approval can narrow the queues the worker asked for, and gives the worker its own enrollment credential, which it saves under `.studio-worker/` in its own workspace and uses from then on, so a restart needs no second approval. A rejected worker stops trying until it is restarted. At most 100 requests wait at once, and requests older than seven days are dropped.
+A worker that presents the shared secret without the bootstrap token gets `202` and a pending enrollment request carrying its name (`SHS_WORKER_NAME`), the address the API saw, its queues and its resources. It waits, polling the request, until a super admin approves or rejects it under Infrastructure -> Worker Enrollment. Every remote worker is approved this way; there is no pre-approval path. Approval can narrow the queues the worker asked for, and gives the worker its own enrollment credential, which it saves under `.studio-worker/` in its own workspace and uses from then on, so a restart needs no second approval. Once approved, the fleet secret can be deleted from the worker's env file. The worker's log says when it is waiting, approved, paused or revoked. A rejected worker stops trying until it is restarted. At most 100 requests wait at once, and requests older than seven days are dropped.
 
 A worker that mounts the deployment's workspace (for example a GPU box sharing it over the network) holds the bootstrap token and registers without approval. It can already read every organization's files through that mount, so the approval step would not change what it can reach.
 

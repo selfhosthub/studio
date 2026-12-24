@@ -2,7 +2,7 @@
 
 Studio images are published to GHCR. You can pull pre-built images or build from source.
 
-> **Community & support:** [SelfHostHub Community](https://www.skool.com/selfhosthub) · [Innovators (Plus)](https://www.skool.com/selfhostinnovators)
+> **Community & support:** [SelfHostHub Community](https://www.skool.com/selfhosthub)
 
 
 ## Image inventory

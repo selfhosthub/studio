@@ -1,6 +1,6 @@
 # Studio Worker
 
-> **Community & support:** [SelfHostHub Community](https://www.skool.com/selfhosthub) · [Innovators (Plus)](https://www.skool.com/selfhostinnovators)
+> **Community & support:** [SelfHostHub Community](https://www.skool.com/selfhosthub)
 
 HTTP polling-based background job processor for Studio.
 

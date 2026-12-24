@@ -2,7 +2,7 @@
 
 [![codecov](https://codecov.io/github/selfhosthub/studio-dev/graph/badge.svg?token=BSRFPQC5ZI)](https://github.com/selfhosthub/studio)
 
-> **Community & support:** [SelfHostHub Community](https://www.skool.com/selfhosthub) · [Innovators (Plus)](https://www.skool.com/selfhostinnovators)
+> **Community & support:** [SelfHostHub Community](https://www.skool.com/selfhosthub)
 
 A self-hosted workflow automation platform for media workflows, templates, and distributed job processing.
 

@@ -269,8 +269,6 @@ class BrandingResponse(BaseModel):
 
     hero_gradient_start: Optional[str] = None
     hero_gradient_end: Optional[str] = None
-    header_background: Optional[str] = None
-    header_text: Optional[str] = None
     section_background: Optional[str] = None
 
     organization_id: UUID

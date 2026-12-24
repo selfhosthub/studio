@@ -185,10 +185,10 @@ const Navbar = ({ onMobileMenuToggle }: NavbarProps) => {
                         <p className="text-sm font-medium text-primary truncate">{userData.email}</p>
                       </div>
                       <div className="border-t border-secondary"></div>
-                      <Link href="/settings/profile" className="block px-4 py-2 text-sm text-secondary hover:bg-card">
+                      <Link href="/settings/profile" onClick={() => setIsMenuOpen(false)} className="block px-4 py-2 text-sm text-secondary hover:bg-card">
                         Profile
                       </Link>
-                      <Link href="/settings" className="block px-4 py-2 text-sm text-secondary hover:bg-card">
+                      <Link href="/settings" onClick={() => setIsMenuOpen(false)} className="block px-4 py-2 text-sm text-secondary hover:bg-card">
                         Settings
                       </Link>
                       <div className="border-t border-secondary"></div>

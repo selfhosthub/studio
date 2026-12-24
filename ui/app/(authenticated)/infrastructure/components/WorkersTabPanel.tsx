@@ -2,12 +2,15 @@
 
 'use client';
 
+import { useState } from 'react';
 import { Server } from 'lucide-react';
 import type { SystemHealthResponse } from '@/shared/api';
 import { ResourceTable } from '@/shared/ui';
 import { formatDate, formatSecondsAgo } from '@/shared/lib/dateFormatter';
 import { formatStatus } from '@/shared/lib/format-utils';
 import { workerAccess } from '../lib/workerAccess';
+import { formatResources } from '../lib/workerResources';
+import { EditWorkerQueuesDialog, type EditableWorker } from './EditWorkerQueuesDialog';
 
 // Format memory in MB to human-readable string (GB when >= 1024 MB)
 function formatMemory(mb: number): string {
@@ -45,13 +48,18 @@ function accessSortValue(worker: any): string {
 
 interface WorkersTabPanelProps {
   health: SystemHealthResponse;
-  onDeregister: (workerId: string, workerName: string) => void;
+  onPause: (workerId: string, workerName: string) => void;
+  onResume: (workerId: string, workerName: string) => void;
+  onUpdateQueues: (workerId: string, queues: string[]) => Promise<boolean>;
   onRevokeAccess: (workerId: string, workerName: string) => void;
 }
 
-export function WorkersTabPanel({ health, onDeregister, onRevokeAccess }: WorkersTabPanelProps) {
+export function WorkersTabPanel({ health, onPause, onResume, onUpdateQueues, onRevokeAccess }: WorkersTabPanelProps) {
+  const [editing, setEditing] = useState<EditableWorker | null>(null);
+
   return (
     <div className="detail-section detail-section-green">
+      <EditWorkerQueuesDialog worker={editing} onClose={() => setEditing(null)} onSave={onUpdateQueues} />
       <div className="detail-section-header flex justify-between items-center">
         <h2 className="section-title flex items-center">
           <Server className="w-5 h-5 mr-2 text-success" />
@@ -118,6 +126,7 @@ export function WorkersTabPanel({ health, onDeregister, onRevokeAccess }: Worker
                       {worker.queue_labels.join(', ')}
                     </div>
                   )}
+                  <div className="text-xs text-secondary">{formatResources(worker.resources)}</div>
                   <div className="text-xs text-muted font-mono">{worker.worker_id}</div>
                   {(worker.ip_address || worker.hostname) && (
                     <div className="text-xs text-muted">
@@ -171,6 +180,11 @@ export function WorkersTabPanel({ health, onDeregister, onRevokeAccess }: Worker
                   </span>
                   {workerStateNote(worker) && (
                     <span className="ml-1 text-xs text-muted max-md:block max-md:ml-0">({workerStateNote(worker)})</span>
+                  )}
+                  {worker.paused && (
+                    <span className="ml-1 badge-warning max-md:block max-md:ml-0" title="Stays connected but takes no jobs">
+                      Paused
+                    </span>
                   )}
                 </>
               ),
@@ -269,26 +283,49 @@ export function WorkersTabPanel({ health, onDeregister, onRevokeAccess }: Worker
               align: 'center',
               headerClassName: 'text-muted',
               render: (worker: any) => (
-                <div className="flex flex-col items-center gap-1">
-                  {workerAccess(worker) === 'enrolled' && (
-                    <button
-                      type="button"
-                      onClick={() => onRevokeAccess(worker.worker_id, worker.name)}
-                      className="link-danger text-sm"
-                      title="Revoke this worker's credential"
-                    >
-                      Revoke access
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onDeregister(worker.worker_id, worker.name)}
-                    className="link-danger text-sm"
-                    title="Remove this worker from the list"
-                  >
-                    Deregister
-                  </button>
-                </div>
+                workerAccess(worker) !== 'revoked' && (
+                  <div className="flex flex-nowrap items-center justify-center gap-2 whitespace-nowrap">
+                    {worker.paused ? (
+                      <button
+                        type="button"
+                        onClick={() => onResume(worker.worker_id, worker.name)}
+                        className="action-btn-change"
+                        title="Let this worker take jobs again"
+                      >
+                        Resume
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onPause(worker.worker_id, worker.name)}
+                        className="action-btn-warning"
+                        title="Keep this worker connected but give it no jobs"
+                      >
+                        Pause
+                      </button>
+                    )}
+                    {workerAccess(worker) === 'enrolled' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setEditing(worker)}
+                          className="action-btn-secondary"
+                          title="Choose which announced queues this worker serves"
+                        >
+                          Edit queues
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRevokeAccess(worker.worker_id, worker.name)}
+                          className="action-btn-danger"
+                          title="Revoke this worker's credential"
+                        >
+                          Revoke
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )
               ),
             },
           ]}

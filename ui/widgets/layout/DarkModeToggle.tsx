@@ -33,7 +33,7 @@ const themeSubscribe = (callback: () => void) => {
   };
 };
 
-export default function DarkModeToggle() {
+export default function DarkModeToggle({ colorClass = 'text-info' }: { colorClass?: string }) {
   const theme = useSyncExternalStore(themeSubscribe, getDocumentTheme, () => 'light' as const);
 
   const toggleTheme = () => {
@@ -57,7 +57,7 @@ export default function DarkModeToggle() {
   return (
     <button
       onClick={toggleTheme}
-      className="p-2 rounded-full transition-opacity opacity-80 hover:opacity-100 text-info"
+      className={`p-2 rounded-full transition-opacity opacity-80 hover:opacity-100 ${colorClass}`}
       aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
     >
       {theme === 'dark' ? (

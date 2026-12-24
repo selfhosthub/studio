@@ -1,6 +1,6 @@
 # Studio Bootstrap Guide
 
-> **Community & support:** [SelfHostHub Community](https://www.skool.com/selfhosthub) · [Innovators (Plus)](https://www.skool.com/selfhostinnovators)
+> **Community & support:** [SelfHostHub Community](https://www.skool.com/selfhosthub)
 
 > **Scope:** Production deployment contexts (single host, distributed workers, cloud GPU pods).
 

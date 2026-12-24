@@ -289,10 +289,28 @@ class BillingAdminService:
         highlight: Optional[str] = None,
         trial_days: Optional[int] = None,
         trial_days_set: bool = False,
+        kind: Optional[PlanKind] = None,
+        interval: Optional[BillingInterval] = None,
     ) -> BillingPlan:
-        """An annual price of 0 removes it; an empty color or highlight removes it; trial_days applies when trial_days_set."""
+        """An annual price of 0 removes it; an empty color or highlight removes it; trial_days applies when trial_days_set.
+
+        Kind and interval change only while no organization is on the plan."""
         plan = await self._get_plan(plan_id)
         limits_before = plan.quotas.model_copy()
+        if (kind is not None and kind is not plan.kind) or (
+            interval is not None and interval is not plan.interval
+        ):
+            open_count = (await self.subscription_repository.open_counts_by_plan()).get(plan_id, 0)
+            if open_count:
+                raise BusinessRuleViolation(
+                    f"{open_count} organization{'s are' if open_count != 1 else ' is'} on this plan, "
+                    "so its kind and interval are locked. Duplicate it to offer a different kind or interval.",
+                    code="PLAN_TERMS_LOCKED",
+                )
+            if kind is not None:
+                plan.kind = kind
+            if interval is not None:
+                plan.interval = interval
         if name is not None:
             plan.name = name
         if description is not None:
@@ -323,6 +341,7 @@ class BillingAdminService:
             plan.highlight = highlight.strip() or None
         if trial_days_set:
             plan.trial_days = trial_days
+        self._check_one_time_plan(plan)
         self._check_annual(plan)
         self._check_one_time_pack(plan)
         self._settle_trial_days(plan)

@@ -40,8 +40,8 @@ class SharedSettings(BaseSettings):
     PUBLIC_BASE_URL: str
     WORKSPACE_ROOT: str
 
-    # One of these two authenticates the worker. WORKER_CREDENTIAL is the
-    # per-worker enrollment credential and wins when both are set.
+    # One of these authenticates the worker, or the credential saved in the
+    # workspace after approval. WORKER_CREDENTIAL wins when both are set.
     WORKER_SHARED_SECRET: str = ""
     WORKER_CREDENTIAL: str = ""
 
@@ -55,12 +55,18 @@ class SharedSettings(BaseSettings):
 
     @model_validator(mode="after")
     def _one_worker_secret_is_required(self) -> "SharedSettings":
-        if not self.WORKER_CREDENTIAL and not self.WORKER_SHARED_SECRET:
-            raise ValueError(
-                "Set SHS_WORKER_CREDENTIAL (from studio-workers enroll) or "
-                "SHS_WORKER_SHARED_SECRET."
-            )
-        return self
+        if self.WORKER_CREDENTIAL or self.WORKER_SHARED_SECRET:
+            return self
+        from studio_workers.utils.enrollment_state import load_credential
+
+        # An approved worker keeps its credential in the workspace, so the
+        # fleet secret can leave its env file.
+        if load_credential(self.WORKSPACE_ROOT, self.WORKER_TYPE):
+            return self
+        raise ValueError(
+            "Set SHS_WORKER_SHARED_SECRET so this worker can ask a super admin to approve it, "
+            "or SHS_WORKER_CREDENTIAL to use an approved worker's credential."
+        )
 
     @property
     def auth_secret(self) -> str:

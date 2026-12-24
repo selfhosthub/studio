@@ -1,6 +1,6 @@
 # Super Admin Guide
 
-> **Community & support:** [SelfHostHub Community](https://www.skool.com/selfhosthub) · [Innovators (Plus)](https://www.skool.com/selfhostinnovators)
+> **Community & support:** [SelfHostHub Community](https://www.skool.com/selfhosthub)
 
 > **Audience:** Operators who deploy and manage a Studio instance.
 
@@ -58,7 +58,7 @@ The super admin has full platform control. These capabilities are exclusive to t
 
 - View system health (WebSocket, storage, workers, database)
 - View storage usage across all organizations
-- Monitor worker heartbeats and deregister workers
+- Approve workers, edit their queues, pause, resume and revoke them
 - Enable/disable maintenance mode with user-facing warnings
 
 ### Audit & Compliance
@@ -93,7 +93,7 @@ After the stack is up:
 1. Open the UI at `http://localhost:3000` (or your configured URL)
 2. Log in with your email and the password you set during setup
 3. Verify the System Organization exists
-4. Configure the **Entitlement Token** (Settings → Secrets) to unlock the Plus catalog of providers and workflows. Get your token at [SelfHost Innovators](https://www.skool.com/selfhostinnovators). A dashboard banner will remind you if this is unconfigured.
+4. Configure the **Entitlement Token** (Settings → Secrets) to unlock the Plus catalog of providers and workflows. Get your token in the Classroom of the [SelfHostHub Community](https://www.skool.com/selfhosthub). A dashboard banner will remind you if this is unconfigured.
 5. Add provider credentials for any providers you plan to use (Settings → Providers)
 6. Back up `~/.studio/.env` - losing `SHS_CREDENTIAL_ENCRYPTION_KEY` makes stored credentials unrecoverable
 

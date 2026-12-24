@@ -1,6 +1,6 @@
 # Environment Variable Reference
 
-> **Community & support:** [SelfHostHub Community](https://www.skool.com/selfhosthub) · [Innovators (Plus)](https://www.skool.com/selfhostinnovators)
+> **Community & support:** [SelfHostHub Community](https://www.skool.com/selfhosthub)
 
 All Studio environment variables use the `SHS_` prefix unless noted. Variables with no default are required - `docker-compose.yml` uses `${VAR:?error}` syntax and will fail to start if they are missing.
 
@@ -17,7 +17,7 @@ Variables that have no defaults and must be present before startup.
 | `SHS_STUDIO_VERSION` | Compose | Docker image tag for all Studio containers. |
 | `SHS_JWT_SECRET_KEY` | API | JWT signing secret. 32+ random chars. |
 | `SHS_WORKER_SHARED_SECRET` | API, workers | Fleet shared secret for worker authentication. 32+ random chars. |
-| `SHS_WORKER_CREDENTIAL` | workers | This worker's own enrollment credential, from `studio-workers enroll`. Optional; wins over the shared secret when set. |
+| `SHS_WORKER_CREDENTIAL` | workers | This worker's own enrollment credential. Optional: an approved worker saves its credential in its workspace and uses it without this. Wins over the shared secret when set. |
 | `SHS_CREDENTIAL_ENCRYPTION_KEY` | API | AES key for stored provider credentials. 32+ random chars. |
 | `SHS_DATABASE_URL` | API | PostgreSQL connection URL. Format: `postgresql+asyncpg://user:pass@host:port/db`. |
 | `POSTGRES_PASSWORD` | Postgres | Database superuser password. |
@@ -399,8 +399,8 @@ Precedence: **process env > `workers/envs/.env.dev` > `workers/envs/.env.local` 
 |----------|-------------|
 | `SHS_API_BASE_URL` | URL workers use to reach the API. Docker: `http://api:8000` (hardcoded in compose). Native host: `http://localhost:8100`. |
 | `SHS_PUBLIC_BASE_URL` | Publicly reachable URL used by external APIs to download files from the workspace. Must be a tunnel URL or public address in dev. |
-| `SHS_WORKER_SHARED_SECRET` | Fleet shared secret for `POST /workers/register`. A worker sets this or `SHS_WORKER_CREDENTIAL`. |
-| `SHS_WORKER_CREDENTIAL` | This worker's enrollment credential from `studio-workers enroll --join-token`. Scoped to the queues its join token granted, and revocable on its own. |
+| `SHS_WORKER_SHARED_SECRET` | Fleet shared secret for `POST /workers/register`. A worker outside the deployment uses it to ask for approval; once approved it runs on its saved credential, and the line can be deleted. |
+| `SHS_WORKER_CREDENTIAL` | This worker's enrollment credential, issued when a super admin approves it. Scoped to the queues the approval granted, and revocable on its own. |
 | `SHS_WORKSPACE_ROOT` | Workspace root. Docker: `/workspace`. Native host: absolute path. |
 
 ### Shared - Optional

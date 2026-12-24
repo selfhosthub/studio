@@ -60,15 +60,15 @@ export default function EntitlementTokenBanner() {
           <span>
             Unlock the Plus catalog of providers and workflows.{' '}
             <a
-              href="https://www.skool.com/selfhostinnovators"
+              href="https://www.skool.com/selfhosthub"
               target="_blank"
               rel="noopener noreferrer"
               className="font-semibold underline hover:no-underline inline-flex items-center gap-1"
             >
-              Join SelfHost Innovators
+              Join the SelfHostHub Community
               <ExternalLink size={12} />
             </a>
-            {' '}to get your Entitlement Token, then{' '}
+            {' '}to get your Entitlement Token from its Classroom, then{' '}
             <Link href="/secrets" className="font-semibold underline hover:no-underline">
               configure it here
             </Link>

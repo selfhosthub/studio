@@ -168,6 +168,8 @@ function validate(form: PlanForm, creating: boolean): { error: string } | { fiel
       trial_days: hasTrialField(form) && trial ? Number(trial) : null,
       is_active: form.is_active,
       sort_order: Number(form.sort_order.trim()),
+      kind: form.kind,
+      interval: form.interval,
     },
   };
 }
@@ -182,6 +184,9 @@ interface PlanFormModalProps {
 
 export function PlanFormModal({ isOpen, plan, copyOf, onClose, onSaved }: PlanFormModalProps) {
   const creating = plan === null;
+  // Organizations on the plan pay on its current terms, so its kind and interval stay put.
+  const subscribers = plan?.subscribers ?? 0;
+  const termsLocked = !creating && subscribers > 0;
   const [form, setForm] = useState<PlanForm>(() => {
     if (plan) return fromPlan(plan);
     return copyOf ? copyForm(copyOf) : NEW_PLAN;
@@ -229,6 +234,14 @@ export function PlanFormModal({ isOpen, plan, copyOf, onClose, onSaved }: PlanFo
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={creating ? (copyOf ? 'Duplicate plan' : 'Create plan') : 'Edit plan'} size="lg" dismissOnOutsideClick={false}>
       <form onSubmit={submit} className="space-y-5 px-6 py-5">
+        {termsLocked && (
+          <div className="alert-info" data-testid="plan-terms-locked">
+            <p className="alert-info-text text-sm">
+              {subscribers} organization{subscribers === 1 ? ' is' : 's are'} on this plan, so its kind and interval
+              are locked. Duplicate it to offer a different kind or interval.
+            </p>
+          </div>
+        )}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="plan-name" className="form-label">Name</label>
@@ -250,7 +263,8 @@ export function PlanFormModal({ isOpen, plan, copyOf, onClose, onSaved }: PlanFo
               id="plan-kind"
               className="form-select"
               value={form.kind}
-              disabled={!creating}
+              disabled={termsLocked}
+              title={termsLocked ? 'Locked while organizations are on this plan' : undefined}
               onChange={(e) => {
                 const kind = e.target.value as PlanKind;
                 setForm((f) => ({ ...f, kind, interval: kind === 'plan' && f.interval === 'one_time' ? 'monthly' : f.interval }));
@@ -266,7 +280,8 @@ export function PlanFormModal({ isOpen, plan, copyOf, onClose, onSaved }: PlanFo
               id="plan-interval"
               className="form-select"
               value={form.interval}
-              disabled={!creating}
+              disabled={termsLocked}
+              title={termsLocked ? 'Locked while organizations are on this plan' : undefined}
               onChange={(e) => set('interval', e.target.value as BillingInterval)}
             >
               {INTERVALS.filter((i) => i !== 'one_time' || form.kind === 'addon' || form.interval === 'one_time').map((i) => (

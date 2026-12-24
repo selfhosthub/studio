@@ -8,6 +8,7 @@ import { getOrganization, updateOrganization } from '@/shared/api';
 import { useUser } from '@/entities/user';
 import { useToast } from '@/features/toast';
 import { formatDate } from '@/shared/lib/dateFormatter';
+import { refreshPublicBranding } from '@/shared/lib/branding-cache';
 import { ActionButton } from '@/shared/ui';
 
 export default function OrganizationDetailsPage() {
@@ -115,6 +116,7 @@ export default function OrganizationDetailsPage() {
       }
 
       const updated = await updateOrganization(user.org_id, updates);
+      await refreshPublicBranding();
       setOrganization(updated);
       setFormData({
         name: updated.name || '',
